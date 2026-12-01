@@ -1,0 +1,94 @@
+# Kazetta — jornal digital (PWA)
+
+Notícias de **Direito, Motocross, Corinthians, Oeste Baiano e Tecnologia**, com as **tabelas e jogos do Corinthians** (Brasileirão, Libertadores, Paulistão e Copa do Brasil). Funciona como app instalável no celular e abre offline com a última edição salva.
+
+## Instalar nos seus aparelhos
+
+Depois de publicado (passo abaixo), abra o endereço do Kazetta em cada aparelho:
+
+| Aparelho | Navegador | Como instalar |
+|---|---|---|
+| **Computador Windows** | Microsoft Edge ou Google Chrome | Clique em **Instalar app** no topo do Kazetta, ou no ícone de instalação na barra de endereço. Ele ganha atalho no Menu Iniciar e abre em janela própria. |
+| **iPhone** | Safari | **Compartilhar** (quadrado com seta, embaixo) → **Adicionar à Tela de Início** → Adicionar. |
+| **iPad** | Safari | **Compartilhar** (quadrado com seta, no topo) → **Adicionar à Tela de Início** → Adicionar. |
+
+Observações sobre iPhone e iPad:
+- Instale **pelo Safari**: é o caminho mais confiável no iOS.
+- O app instalado guarda os dados separado do Safari: notícias salvas no Safari não aparecem no app instalado, e vice-versa. Use sempre o ícone da Tela de Início.
+- O iOS pode apagar os dados guardados de apps web que ficam semanas sem abrir. As notícias voltam ao abrir, mas os "Salvos" de um aparelho parado podem se perder.
+- Cada aparelho tem sua própria lista de Salvos e de lidas (não sincroniza entre eles).
+
+## Como colocar no ar (recomendado: Vercel, grátis)
+
+A Vercel é o melhor lugar porque roda o arquivo `api/proxy.js`, que busca as notícias pelo servidor. Sem ele o app funciona, mas com menos fontes (veja "Limitações").
+
+1. Crie uma conta em **vercel.com** (pode entrar com o GitHub).
+2. Crie um repositório no **GitHub** e envie a pasta `kazetta` inteira (pode arrastar os arquivos pelo site do GitHub, em "Add file → Upload files").
+3. Na Vercel: **Add New → Project → Import** o repositório → **Deploy**. Não precisa configurar nada.
+4. Abra o endereço gerado (ex.: `kazetta.vercel.app`) no celular:
+   - **Android/Chrome:** toque em "Instalar app" no topo, ou menu ⋮ → "Instalar aplicativo".
+   - **iPhone/Safari:** Compartilhar → "Adicionar à Tela de Início".
+
+**Alternativa rápida (sem proxy):** arraste a pasta em **app.netlify.com/drop**. Fica no ar em segundos, mas só com os feeds diretos (sem as buscas do Google Notícias).
+
+> Abrir o `index.html` direto do computador (duplo clique) **não** funciona como PWA: service worker exige `https://` ou `localhost`. Para testar no PC: `npx serve` dentro da pasta.
+
+## Atualizações (sem baixar de novo)
+
+Depois de instalado, o Kazetta se atualiza sozinho no Windows, no iPad e no iPhone:
+
+1. Uma versão nova é publicada no GitHub. A Vercel percebe e coloca no ar em cerca de 1 minuto, sem você fazer nada.
+2. Cada aparelho procura versão nova quando o app é aberto, quando você volta para ele e a cada 30 minutos.
+3. Aparece o aviso **"Nova versão disponível"**, dizendo o que mudou. Toque em **Atualizar** e o app recarrega já na versão nova. **Depois** deixa para a próxima vez.
+4. Para forçar a verificação: **Verificar atualizações**, no rodapé, ao lado do número da versão.
+
+Notícias salvas, lidas e textos guardados para ler offline continuam depois da atualização.
+
+**Regra para quem altera o código:** toda mudança precisa alterar `VERSION` (e de preferência `NOTES`) no topo do `sw.js`. É essa mudança que faz os aparelhos perceberem a versão nova. Sem ela, os aparelhos continuam na versão antiga.
+
+## Estrutura
+
+| Arquivo | Função |
+|---|---|
+| `index.html` | Estrutura da página |
+| `css/styles.css` | Visual de jornal em Times New Roman, modo claro/escuro automático |
+| `js/config.js` | **Editorias, fontes e campeonatos — é aqui que você personaliza** |
+| `js/app.js` | Lógica: busca, cache, capa, tabelas, salvos, instalação |
+| `sw.js` | Service worker: offline e cache |
+| `manifest.webmanifest` + `icons/` | Dados de instalação do app |
+| `api/proxy.js` | Proxy de feeds, páginas e links do Google Notícias (só roda na Vercel) |
+| `js/vendor/` | Readability (Mozilla) e DOMPurify, para o modo leitura |
+
+## Personalizar
+
+Em `js/config.js`:
+- **Adicionar um veículo:** inclua `{ url: 'https://site.com/feed/', name: 'Nome' }` em `feeds` da editoria. Sites WordPress quase sempre têm feed em `/feed/` (e por tag: `/tag/nome/feed/`). Se usar a Vercel, adicione o domínio também na lista `ALLOW` de `api/proxy.js`.
+- **Mudar uma busca:** edite `queries` (sintaxe do Google Notícias: `OR`, `"frase exata"`, `site:dominio.com`).
+- **Nova editoria:** copie um bloco de `topics` com outro `id`, nome e cor.
+- **Campeonatos:** lista `competitions` (códigos da ESPN). Para a próxima temporada não precisa mudar nada; a ESPN devolve a temporada atual.
+
+Depois de mudar arquivos, aumente `VERSION` em `sw.js` (ex.: `1.6.0` → `1.6.1`) e descreva a mudança em `NOTES`: é isso que dispara o aviso de atualização nos aparelhos.
+
+## De onde vêm os dados
+
+- **Notícias:** RSS dos próprios veículos (Conjur, JOTA, ge, Meu Timão, Blog do Sigi Vilares, Alô Alô Salomão, Canal Rural, Jornal Grande Bahia, Tecnoblog, TecMundo, Canaltech, Motoo, Moto Adventure, Motocross Action) + buscas no Google Notícias.
+- **Tudo abre dentro do app:** tocar numa manchete abre a matéria no leitor do Kazetta, sem sair para o navegador.
+  1. Se o feed já traz o texto completo (a maioria), ele aparece na hora, inclusive sem internet depois.
+  2. Se o feed só traz um resumo, o app busca a página do veículo pelo proxy e extrai o texto com o **Readability** (o mesmo do modo leitura do Firefox).
+  3. Notícias do **Google Notícias**: o proxy converte o link do Google no endereço real da matéria e o texto é extraído do mesmo jeito.
+  4. Se não der para separar o texto, a **página original aparece dentro do app**, com os scripts do site desligados (por segurança).
+  5. **Links dentro de uma matéria** também abrem no leitor; o botão Voltar retorna à matéria anterior.
+  O link "ver no navegador" fica só no rodapé, como crédito à fonte. Todo HTML passa pelo **DOMPurify** antes de ser exibido.
+  **Os passos 2 a 5 exigem o app publicado na Vercel.** Sem ela, só o passo 1 funciona.
+- **Uso pessoal:** o app foi feito para uso próprio. Se um dia for publicado para outras pessoas, desative o modo leitura de texto completo (republicar matérias inteiras exige licença dos veículos).
+- **Tabelas e jogos:** API pública (não oficial) da ESPN, `site.api.espn.com`.
+
+## Limitações conhecidas
+
+- **Sem o proxy da Vercel**, as notícias passam pelo serviço gratuito rss2json, que tem limite diário e às vezes recusa feeds. Nesse modo as buscas do Google Notícias ficam desligadas, porque o Google costuma bloquear o rss2json.
+- **API da ESPN não é oficial:** pode mudar sem aviso. Se as tabelas pararem, o app mostra a última versão salva.
+- **Oeste Baiano tem poucas fontes com RSS.** Os portais locais de Barreiras e LEM em geral não oferecem feed. Com a Vercel, as buscas do Google Notícias cobrem bem a região.
+- **Conversão dos links do Google Notícias** usa um método não oficial (o mesmo de bibliotecas como o googlenewsdecoder). Se o Google mudar o formato, essas matérias passam a mostrar só o resumo.
+- **Alguns sites bloqueiam o proxy** ou montam a página só com JavaScript. A página original aparece sem scripts, então vídeos e galerias interativas podem não funcionar nela.
+- **O proxy de páginas** aceita qualquer site, mas só responde a chamadas vindas do próprio Kazetta, e recusa endereços de rede interna, arquivos que não são páginas e páginas acima de 4 MB.
+- **Notificações push** não estão incluídas (exigiriam servidor e cadastro de inscrições).
