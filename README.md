@@ -1,6 +1,6 @@
 # Kazetta — jornal digital (PWA)
 
-Notícias de **Direito, Motocross, Corinthians, Oeste Baiano e Tecnologia**, com as **tabelas e jogos do Corinthians** (Brasileirão, Libertadores, Paulistão e Copa do Brasil). Funciona como app instalável no celular e abre offline com a última edição salva.
+Abas **Capa, Jurídico, Política, Esportes, Notícias Locais e Tecnologia**. Esportes reúne Corinthians, motocross, pesca e esporte em geral, com as **tabelas e jogos do Corinthians** (Brasileirão, Libertadores, Paulistão e Copa do Brasil). A capa traz um **caça-palavras** que muda a cada 12 horas (00h e 12h). Matérias baixadas ficam no botão **Baixadas**, na barra ao lado da busca. Funciona como app instalável no celular e abre offline com a última edição salva.
 
 ## Instalar nos seus aparelhos
 
@@ -53,7 +53,8 @@ Notícias salvas, lidas e textos guardados para ler offline continuam depois da 
 | `index.html` | Estrutura da página |
 | `css/styles.css` | Visual de jornal em Times New Roman, modo claro/escuro automático |
 | `js/config.js` | **Editorias, fontes e campeonatos — é aqui que você personaliza** |
-| `js/app.js` | Lógica: busca, cache, capa, tabelas, salvos, instalação |
+| `js/app.js` | Lógica: busca, cache, capa, editorias, tabelas, baixadas, leitor, instalação |
+| `js/game.js` | Caça-palavras da capa (novo jogo a cada 12 horas; temas e palavras editáveis no topo do arquivo) |
 | `sw.js` | Service worker: offline e cache |
 | `manifest.webmanifest` + `icons/` | Dados de instalação do app |
 | `api/proxy.js` | Proxy de feeds, páginas e links do Google Notícias (só roda na Vercel) |
@@ -71,7 +72,7 @@ Depois de mudar arquivos, aumente `VERSION` em `sw.js` (ex.: `1.6.0` → `1.6.1`
 
 ## De onde vêm os dados
 
-- **Notícias:** RSS dos próprios veículos (Conjur, JOTA, ge, Meu Timão, Blog do Sigi Vilares, Alô Alô Salomão, Canal Rural, Jornal Grande Bahia, Tecnoblog, TecMundo, Canaltech, Motoo, Moto Adventure, Motocross Action) + buscas no Google Notícias.
+- **Notícias:** RSS dos próprios veículos (Conjur, JOTA, Poder360, Agência Brasil, Agência Câmara, Agência Senado, ge, Meu Timão, Blog do Sigi Vilares, Alô Alô Salomão, Canal Rural, Jornal Grande Bahia, Tecnoblog, TecMundo, Canaltech, Motoo, Moto Adventure, Motocross Action) + buscas no Google Notícias.
 - **Tudo abre dentro do app:** tocar numa manchete abre a matéria no leitor do Kazetta, sem sair para o navegador.
   1. Se o feed já traz o texto completo (a maioria), ele aparece na hora, inclusive sem internet depois.
   2. Se o feed só traz um resumo, o app busca a página do veículo pelo proxy e extrai o texto com o **Readability** (o mesmo do modo leitura do Firefox).
@@ -92,3 +93,5 @@ Depois de mudar arquivos, aumente `VERSION` em `sw.js` (ex.: `1.6.0` → `1.6.1`
 - **Alguns sites bloqueiam o proxy** ou montam a página só com JavaScript. A página original aparece sem scripts, então vídeos e galerias interativas podem não funcionar nela.
 - **O proxy de páginas** aceita qualquer site, mas só responde a chamadas vindas do próprio Kazetta, e recusa endereços de rede interna, arquivos que não são páginas e páginas acima de 4 MB.
 - **Notificações push** não estão incluídas (exigiriam servidor e cadastro de inscrições).
+
+- **Pesca:** não há site de pesca com feed ativo; as notícias vêm da busca do Google Notícias (via proxy da Vercel) e de matérias de pesca que aparecem nos feeds gerais de esporte.

@@ -4,15 +4,15 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '1.7.0';
-const NOTES = 'Baixe matérias (texto e fotos) para ler sem internet, notícias com fotos e layout que aproveita a tela larga no Windows.';
+const VERSION = '1.8.0';
+const NOTES = 'Novas abas (Jurídico, Política, Esportes com tabelas, Notícias Locais), caça-palavras na capa a cada 12 h e leitura de matérias redesenhada para o computador.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar
 const STATIC_CACHE = 'kazetta-static';
 const OFFLINE_CACHE = 'kazetta-offline'; // fotos das matérias baixadas (o app grava aqui)
 const SHELL = [
-  './', './index.html', './css/styles.css', './js/config.js', './js/app.js', './manifest.webmanifest',
+  './', './index.html', './css/styles.css', './js/config.js', './js/game.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
   './js/vendor/purify.min.js', './js/vendor/readability.js'
 ];

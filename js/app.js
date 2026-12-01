@@ -154,6 +154,43 @@ async function loadTopic(topic, force){
   return inflight[topic.id];
 }
 
+/* ---------- seções (Esportes é montada a partir das subeditorias) ---------- */
+const ALL_TOPICS = CFG.topics.flatMap(t => t.subs ? [t, ...t.subs.map(s => ({ ...s, parent: t.id, kicker: t.kicker }))] : [t]);
+// ids antigos (matérias baixadas em versões anteriores)
+const ALIAS = { direito: 'juridico', oeste: 'locais', corinthians: 'esp-corinthians', motocross: 'esp-motocross' };
+const topicById = id => ALL_TOPICS.find(t => t.id === (ALIAS[id] || id));
+const PESCA = /\bpesca|pescador|pescaria|tucunar|\banzol/i;
+const titleKey = t => t.toLowerCase().replace(/\W+/g, '').slice(0, 60);
+async function loadSection(t, force){
+  if (!t.subs) return loadTopic(t, force);
+  const rs = await Promise.allSettled(t.subs.map(s => loadTopic(s, force)));
+  const groups = {}; let ts = Date.now(), any = false;
+  t.subs.forEach((s, i) => {
+    const ok = rs[i].status === 'fulfilled';
+    groups[s.id] = ok ? rs[i].value.items.map(it => ({ ...it, topic: s.id, sub: s.name })) : [];
+    if (ok) { any = true; ts = Math.min(ts, rs[i].value.ts); }
+  });
+  if (!any) throw new Error(rs.find(r => r.status === 'rejected')?.reason?.message || 'Nenhuma notícia encontrada');
+  // notícias de pesca que chegam pelos feeds gerais vão para a subeditoria Pesca
+  if (groups['esp-pesca']) for (const k of Object.keys(groups)) if (k !== 'esp-pesca') {
+    groups['esp-pesca'].push(...groups[k].filter(i => PESCA.test(i.title)).map(i => ({ ...i, topic: 'esp-pesca', sub: 'Pesca' })));
+    groups[k] = groups[k].filter(i => !PESCA.test(i.title));
+  }
+  // a mesma notícia em duas subeditorias fica só na primeira (Corinthians > Motocross > Pesca > Mais esportes)
+  const seen = new Set();
+  for (const s of t.subs) groups[s.id] = groups[s.id].filter(i => { const k = titleKey(i.title); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => b.date - a.date);
+  return { ts, groups, items: Object.values(groups).flat().sort((a, b) => b.date - a.date) };
+}
+// 4 notícias de Esportes para a capa: Corinthians em destaque, depois motocross, pesca e geral
+function pickSports(d, n = 4){
+  const g = d.groups, out = [];
+  const take = (id, k) => { for (const i of (g[id] || [])) { if (out.length >= n || k <= 0) break; if (!out.includes(i)) { out.push(i); k--; } } };
+  take('esp-corinthians', 2); take('esp-motocross', 1); take('esp-pesca', 1); take('esp-geral', n);
+  take('esp-corinthians', n); take('esp-motocross', n);
+  return out;
+}
+
 /* ---------- salvos ---------- */
 /* ---------- corpo das matérias: memória + IndexedDB (não cabe no localStorage) ---------- */
 const bodies = new Map();
@@ -217,7 +254,7 @@ async function downloadItem(it){
       await Promise.all(imgs.map(u => fetch(u, { mode: 'no-cors', referrerPolicy: 'no-referrer' }).then(r => c.put(u, r)).catch(() => {})));
     } catch {}
     saved = [{ ...it, title, image, imgs, savedAt: Date.now() }, ...saved.filter(x => x.link !== it.link)].slice(0, 300);
-    store.set('saved', saved);
+    store.set('saved', saved); syncDlCount();
     toast('Baixada: disponível sem internet');
   } finally {
     busy.delete(it.link); syncDlButtons(it.link);
@@ -227,7 +264,7 @@ async function downloadItem(it){
 function removeDownload(it){
   const entry = saved.find(x => x.link === it.link);
   saved = saved.filter(x => x.link !== it.link);
-  store.set('saved', saved);
+  store.set('saved', saved); syncDlCount();
   try { caches.open(OFFLINE_CACHE).then(c => (entry?.imgs || []).forEach(u => c.delete(u))); } catch {}
   toast('Removida das baixadas');
   syncDlButtons(it.link);
@@ -250,6 +287,7 @@ const picHTML = (it, eager) => it.image
   ? `<a class="pic" href="${esc(it.link)}" tabindex="-1" aria-hidden="true"><img src="${esc(it.image)}" alt="" ${eager ? '' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.pic').remove()"></a>` : '';
 // variantes: 'row' (lista, foto pequena à direita), 'card' (foto em cima), 'big' (manchete grande)
 function storyHTML(it, topic, variant = 'row', withDek = false){
+  if (it.sub || !topic) topic = topicById(it.topic) || topic;
   itemIndex.set(it.link, { ...it, topic: topic?.id ?? it.topic });
   const s = isSaved(it.link), lbl = s ? 'Remover das baixadas' : 'Baixar para ler offline';
   const dek = withDek ? excerpt(bodies.get(it.link), variant === 'big' ? 260 : 150, it.title) : '';
@@ -258,7 +296,7 @@ function storyHTML(it, topic, variant = 'row', withDek = false){
     <div class="txt">
       <h3><a href="${esc(it.link)}">${esc(it.title)}</a></h3>
       ${dek ? `<p class="dek">${esc(dek)}</p>` : ''}
-      <div class="src">${it.source ? `<b>${esc(it.source)}</b><span>·</span>` : ''}<time datetime="${new Date(it.date).toISOString()}">${fmtAgo(it.date)}</time>${s ? '<span class="off">· disponível offline</span>' : ''}</div>
+      <div class="src">${it.sub ? `<span class="tag">${esc(it.sub)}</span>` : ''}${it.source ? `<b>${esc(it.source)}</b><span>·</span>` : ''}<time datetime="${new Date(it.date).toISOString()}">${fmtAgo(it.date)}</time>${s ? '<span class="off">· disponível offline</span>' : ''}</div>
     </div>
     <button class="save" type="button" data-save="${esc(it.link)}" aria-pressed="${s}" aria-label="${lbl}" title="${lbl}">${DL_ICON}</button>
   </article>`;
@@ -278,7 +316,7 @@ async function renderFront(force){
   const blocks = CFG.topics.map(t => ({ t, d: null, err: '', pending: true }));
   let tm;
   const paint = () => { clearTimeout(tm); tm = setTimeout(() => { if (route === 'capa' && gen === frontGen) paintFront(blocks); }, 150); };
-  await Promise.allSettled(blocks.map(b => loadTopic(b.t, force)
+  await Promise.allSettled(blocks.map(b => loadSection(b.t, force)
     .then(d => { b.d = d; }).catch(e => { b.err = e.message; })
     .finally(() => { b.pending = false; paint(); })));
 }
@@ -299,12 +337,13 @@ function paintFront(blocks){
     main.innerHTML = errorNote(blocks.find(b => b.err)?.err || 'Verifique sua conexão.', 'capa'); return;
   }
   // Manchete: prefere notícia com foto das últimas 12 h; ao lado, a 1ª de cada outra editoria
-  const firsts = ok.map(b => ({ ...(b.d.items.find(i => i.image && Date.now() - i.date < 12 * 3600e3) || b.d.items[0]), t: b.t }))
+  const firsts = ok.map(b => { const pool = b.d.groups ? pickSports(b.d, 6) : b.d.items;
+      return { ...(pool.find(i => i.image && Date.now() - i.date < 12 * 3600e3) || pool[0]), t: b.t }; })
     .sort((a, b) => (!!b.image - !!a.image) || (b.date - a.date));
   const lead = firsts[0];
   const side = firsts.slice(1, 5).sort((a, b) => b.date - a.date);
   const used = new Set(firsts.slice(0, 5).map(f => f.link));
-  { const { t, ...it } = lead; itemIndex.set(it.link, { ...it, topic: t.id }); }
+  { const { t, ...it } = lead; itemIndex.set(it.link, { ...it, topic: it.topic || t.id }); }
   const kick = t => `<p class="kicker" style="--c:${t.color}">${esc(t.name)}</p>`;
   main.innerHTML = `
     <section class="front" aria-label="Destaques">
@@ -317,22 +356,50 @@ function paintFront(blocks){
       </div>
       <div class="lead-side">${side.map(f => `<div class="side-item">${kick(f.t)}${storyHTML(f, f.t, 'row')}</div>`).join('')}</div>
     </section>
-    ${blocks.map(b => `
+    ${blocks.map((b, bi) => (bi === 2 ? '<section class="topic-band game-band" id="game"></section>' : '') + `
       <section class="topic-band" style="--c:${b.t.color}">
         <div class="sec-head"><h2>${esc(b.t.name)}</h2><span class="meta">${esc(b.t.kicker)}</span><a class="more" href="#${b.t.id}">Ver tudo →</a></div>
         ${b.d ? (items => items.length ? `<div class="cards">${items.map(i => storyHTML(i, b.t, 'card')).join('')}</div>` : '<p class="empty">Nada encontrado.</p>')(
-              filterQ(b.d.items.filter(i => !used.has(i.link))).sort((x, y) => (!!y.image - !!x.image) || (y.date - x.date)).slice(0, 4).sort((x, y) => y.date - x.date))
+              b.d.groups ? pickSports({ groups: Object.fromEntries(Object.entries(b.d.groups).map(([k, v]) => [k, filterQ(v.filter(i => !used.has(i.link)))])) })
+              : filterQ(b.d.items.filter(i => !used.has(i.link))).sort((x, y) => (!!y.image - !!x.image) || (y.date - x.date)).slice(0, 4).sort((x, y) => y.date - x.date))
               : b.pending ? '<p class="empty">Carregando…</p>' : errorNote(b.err || '', b.t.id)}
       </section>`).join('')}
     <section class="topic-band" id="capa-timao" style="--c:var(--ink)">${timaoHTML}</section>`;
   setStatus(Math.min(...ok.map(b => b.d.ts)));
+  try { window.KZGame?.mount($('#game')); } catch {}
   if (!blocks.some(b => b.pending)) miniTable();
+}
+
+async function renderSports(topic, force){
+  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div><div class="loading">Buscando notícias…</div>`;
+  let d;
+  try { d = await loadSection(topic, force); }
+  catch (e) { if (route === topic.id) main.innerHTML = main.firstElementChild.outerHTML + errorNote(e.message, topic.id); }
+  if (route !== topic.id) return;
+  const tablesBox = '<section class="topic-band" id="tabelas"><div id="tablesBox"></div></section>';
+  if (!d) { main.insertAdjacentHTML('beforeend', tablesBox); renderTables(force, $('#tablesBox')); return; }
+  const G = Object.fromEntries(Object.entries(d.groups).map(([k, v]) => [k, filterQ(v)]));
+  const cor = G['esp-corinthians'] || [];
+  const li = cor.findIndex(i => i.image && Date.now() - i.date < 24 * 3600e3);
+  const lead = cor[li >= 0 ? li : 0] || pickSports({ groups: G }, 1)[0];
+  const side = pickSports({ groups: Object.fromEntries(Object.entries(G).map(([k, v]) => [k, v.filter(i => i !== lead)])) }, 4);
+  const shown = new Set([lead, ...side]);
+  const band = s => { const items = (G[s.id] || []).filter(i => !shown.has(i)).slice(0, s.id === 'esp-geral' ? 8 : 4);
+    return `<section class="topic-band" style="--c:${s.color}"><div class="sec-head"><h2>${esc(s.name)}</h2><span class="meta">${items.length ? '' : 'sem notícias recentes'}</span></div>
+      ${items.length ? `<div class="cards">${items.map(i => storyHTML({ ...i, sub: '' }, s, 'card')).join('')}</div>` : (s.id === 'esp-pesca' && !proxyOK ? '<p class="empty">As notícias de pesca vêm do Google Notícias e aparecem com o app publicado na Vercel.</p>' : '')}</section>`; };
+  main.innerHTML = `
+    <div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)} · <a href="#tabelas" class="jump">Tabelas do Timão ↓</a></span></div>
+    ${lead ? `<div class="topic-top">${storyHTML(lead, topicById(lead.topic), 'big', true)}<div class="topic-side">${side.map(i => storyHTML(i, null, 'row')).join('')}</div></div>` : ''}
+    ${band(topicById('esp-corinthians'))}${tablesBox}${topic.subs.filter(s => s.id !== 'esp-corinthians').map(band).join('')}`;
+  setStatus(d.ts);
+  renderTables(force, $('#tablesBox'));
+  if (location.hash === '#tabelas') $('#tabelas')?.scrollIntoView();
 }
 
 async function renderTopic(topic, force){
   main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div><div class="loading">Buscando notícias…</div>`;
   let d;
-  try { d = await loadTopic(topic, force); }
+  try { d = await loadSection(topic, force); }
   catch (e) { if (route === topic.id) main.innerHTML = main.firstElementChild.outerHTML + errorNote(e.message, topic.id); return; }
   if (route !== topic.id) return;
   const items = filterQ(d.items);
@@ -352,8 +419,8 @@ async function renderTopic(topic, force){
 
 function renderSaved(){
   const items = filterQ(saved);
-  main.innerHTML = `<div class="sec-head"><h2>Baixadas</h2><span class="meta">${saved.length} ${saved.length === 1 ? 'matéria guardada' : 'matérias guardadas'} neste aparelho · abrem sem internet</span></div>
-    ${items.length ? `<div class="cards">${items.map(i => storyHTML(i, CFG.topics.find(t => t.id === i.topic), 'card')).join('')}</div>`
+  main.innerHTML = `<p class="back"><a href="#capa">← Voltar para a capa</a></p><div class="sec-head"><h2>Baixadas</h2><span class="meta">${saved.length} ${saved.length === 1 ? 'matéria guardada' : 'matérias guardadas'} neste aparelho · abrem sem internet</span></div>
+    ${items.length ? `<div class="cards">${items.map(i => storyHTML(i, topicById(i.topic), 'card')).join('')}</div>`
                    : `<div class="empty-dl"><p><strong>Nenhuma matéria baixada ainda.</strong></p>
                       <p>Toque no ícone ${DL_ICON} ao lado de uma notícia, ou em <strong>Baixar</strong> dentro da matéria, para guardar o texto e as fotos e ler mesmo sem internet.</p></div>`}`;
 }
@@ -445,14 +512,17 @@ function matchHTML(m){
 }
 
 let activeComp = store.get('comp', CFG.competitions[0].id);
-async function renderTables(force){
-  main.innerHTML = `<div class="sec-head"><h2>Tabelas do Timão</h2><span class="meta">Dados: ESPN</span></div>
+let tablesBox = null;
+async function renderTables(force, box = tablesBox){
+  if (!box || !box.isConnected) return;
+  tablesBox = box;
+  box.innerHTML = `<div class="sec-head"><h2>Tabelas do Timão</h2><span class="meta">Dados: ESPN</span></div>
     <div class="chips" role="group" aria-label="Campeonato">${CFG.competitions.map(c =>
       `<button type="button" data-comp="${c.id}" aria-pressed="${c.id === activeComp}">${esc(c.name)}</button>`).join('')}</div>
     <div class="sports"><div id="tblArea"><div class="loading">Carregando tabela…</div></div>
     <aside id="jogos"><div class="loading">Carregando jogos…</div></aside></div>`;
   const comp = CFG.competitions.find(c => c.id === activeComp) || CFG.competitions[0];
-  const area = $('#tblArea');
+  const area = box.querySelector('#tblArea'), jogos = box.querySelector('#jogos');
   // Tabela
   if (comp.type === 'knockout') {
     area.innerHTML = `<p class="note" style="border-color:var(--ink)">A ${esc(comp.name)} é disputada em mata-mata — não há tabela de pontos. Os confrontos do Corinthians aparecem na lista de jogos.</p>`;
@@ -473,11 +543,10 @@ async function renderTables(force){
     const now = Date.now();
     const next = ms.filter(m => !m.done && Date.parse(m.date) > now - 3 * 3600e3).slice(0, 5);
     const last = ms.filter(m => m.done).slice(-6).reverse();
-    $('#jogos').innerHTML = `
+    jogos.innerHTML = `
       <div class="sec-head"><h2 style="font-size:20px">Próximos jogos</h2></div>${next.map(matchHTML).join('') || '<p class="empty">Sem jogos marcados.</p>'}
       <div class="sec-head"><h2 style="font-size:20px">Últimos resultados</h2></div>${last.map(matchHTML).join('') || '<p class="empty">Sem resultados.</p>'}`;
-  } catch (e) { $('#jogos').innerHTML = errorNote(e.message, 'tabelas'); }
-  setStatus(Date.now());
+  } catch (e) { jogos.innerHTML = errorNote(e.message, 'tabelas'); }
 }
 
 async function miniTable(){
@@ -496,23 +565,30 @@ async function miniTable(){
 }
 
 /* ---------- roteamento ---------- */
-const ROUTES = [{ id: 'capa', name: 'Capa' }, ...CFG.topics, { id: 'tabelas', name: 'Tabelas' }, { id: 'salvos', name: 'Baixadas' }];
+const ROUTES = [{ id: 'capa', name: 'Capa' }, ...CFG.topics];
+const HIDDEN = { salvos: 'Baixadas', baixadas: 'Baixadas' };
+// endereços antigos continuam funcionando
+const OLD = { direito: 'juridico', oeste: 'locais', corinthians: 'esportes', motocross: 'esportes', tabelas: 'esportes' };
 let route = 'capa';
 $('#nav').innerHTML = ROUTES.map(r => `<a href="#${r.id}" data-r="${r.id}" style="--c:${r.color || 'var(--ink)'}">${esc(r.name)}</a>`).join('');
+function syncDlCount(){ const n = saved.length; $('#dlCount').textContent = n ? String(n) : ''; $('#dlCount').hidden = !n; }
 
 function go(force = false){
   route = (location.hash.slice(1) || 'capa');
-  if (!ROUTES.some(r => r.id === route)) route = 'capa';
+  if (OLD[route]) route = OLD[route];
+  if (route === 'baixadas') route = 'salvos';
+  if (!ROUTES.some(r => r.id === route) && !HIDDEN[route]) route = 'capa';
+  $('#dlBtn').setAttribute('aria-current', route === 'salvos' ? 'page' : 'false');
   document.querySelectorAll('#nav a').forEach(a => {
     const on = a.dataset.r === route;
     a.toggleAttribute('aria-current', on); if (on) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
   });
-  $('#toolbar').hidden = route === 'tabelas';
   const t = CFG.topics.find(x => x.id === route);
-  document.title = route === 'capa' ? 'Kazetta' : `${ROUTES.find(r => r.id === route).name} · Kazetta`;
+  document.title = route === 'capa' ? 'Kazetta' : `${(t?.name || HIDDEN[route])} · Kazetta`;
+  syncDlCount();
   if (route === 'capa') return renderFront(force);
-  if (route === 'tabelas') return renderTables(force);
   if (route === 'salvos') return renderSaved();
+  if (t.subs) return renderSports(t, force);
   return renderTopic(t, force);
 }
 
@@ -524,7 +600,11 @@ function setStatus(ts){
 }
 
 /* ---------- eventos ---------- */
-window.addEventListener('hashchange', () => { go(); main.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); });
+window.addEventListener('hashchange', () => {
+  // "#tabelas" dentro da página de Esportes só rola até as tabelas
+  if (location.hash === '#tabelas' && route === 'esportes' && $('#tabelas')) { $('#tabelas').scrollIntoView({ behavior: 'smooth' }); return; }
+  go(); main.focus({ preventScroll: true }); window.scrollTo({ top: 0 });
+});
 main.addEventListener('click', e => {
   const art = e.target.closest('.story h3 a, .lead h2 a, a.pic');
   if (art && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
@@ -541,6 +621,7 @@ main.addEventListener('click', e => {
   if (rt) { go(true); return; }
   const cp = e.target.closest('[data-comp]');
   if (cp) { activeComp = cp.dataset.comp; store.set('comp', activeComp); renderTables(); }
+  const rr = e.target.closest('[data-retry="tabelas"]'); if (rr) renderTables(true);
 });
 $('#refresh').addEventListener('click', async () => {
   const b = $('#refresh'); b.classList.add('spin'); b.disabled = true;
@@ -700,7 +781,7 @@ function openReader(it, nested = false){
 async function renderReader(it){
   readerItem = it; markRead(it.link);
   document.querySelectorAll(`[data-save="${CSS.escape(it.link)}"]`).forEach(b => b.closest('.story')?.classList.add('read'));
-  const topic = CFG.topics.find(t => t.id === it.topic);
+  const topic = topicById(it.topic);
   reader.style.setProperty('--c', topic?.color || 'var(--ink)');
   $('#rKicker').textContent = topic?.name || '';
   $('#rTitle').textContent = it.title;
@@ -710,6 +791,7 @@ async function renderReader(it){
   const showImg = src => { fig.hidden = !src; if (src) { im.src = src; im.onerror = () => { fig.hidden = true; }; } };
   showImg(it.image);
   syncReaderSave();
+  fillAside(it, topic);
   rBody.innerHTML = '<p class="r-wait">Carregando a matéria…</p>';
   reader.scrollTop = 0;
 
@@ -754,6 +836,27 @@ async function renderReader(it){
   // Rodapé com crédito ao veículo
   rBody.insertAdjacentHTML('beforeend', `<p class="r-src">Fonte: <strong>${esc(it.source || hostName(realUrl))}</strong> · <a href="${esc(realUrl)}" target="_blank" rel="noopener" data-external>ver no navegador</a></p>`);
 }
+
+// "Mais em [editoria]": ao lado da matéria no computador, embaixo dela no celular
+function fillAside(it, topic){
+  const aside = $('#rAside');
+  const sec = topic?.parent ? CFG.topics.find(t => t.id === topic.parent) : topic;
+  let pool = [];
+  if (sec?.subs) for (const s of sec.subs) pool.push(...(cachedNews(s.id)?.items || []).map(i => ({ ...i, topic: s.id, sub: s.name })));
+  else if (sec) pool = cachedNews(sec.id)?.items || [];
+  if (!pool.length) pool = saved;
+  const seen = new Set([titleKey(it.title)]);
+  const list = pool.filter(i => i.link !== it.link && !seen.has(titleKey(i.title)) && seen.add(titleKey(i.title)))
+    .sort((a, b) => (!!b.image - !!a.image) || (b.date - a.date)).slice(0, 6).sort((a, b) => b.date - a.date);
+  aside.style.setProperty('--c', sec?.color || 'var(--ink)');
+  aside.innerHTML = list.length ? `<h3 class="r-aside-t">Mais em ${esc(sec?.name || 'Kazetta')}</h3>${list.map(i => storyHTML(i, topicById(i.topic) || sec, 'row')).join('')}` : '';
+}
+$('#rAside').addEventListener('click', e => {
+  const sv = e.target.closest('[data-save]');
+  if (sv) { const it = itemIndex.get(sv.dataset.save); if (it) downloadItem(it); return; }
+  const a = e.target.closest('.story h3 a, a.pic');
+  if (a && !e.ctrlKey && !e.metaKey) { const it = itemIndex.get(a.getAttribute('href')); if (it) { e.preventDefault(); openReader(it, true); } }
+});
 
 function closeReader(){ if (!reader.hidden) history.back(); }
 window.addEventListener('popstate', () => {

@@ -1,7 +1,7 @@
 {
   "name": "Kazetta — Jornal digital",
   "short_name": "Kazetta",
-  "description": "Notícias de Direito, Motocross, Corinthians, Oeste da Bahia e Tecnologia, com as tabelas do Timão.",
+  "description": "Jurídico, Política, Esportes, Notícias Locais e Tecnologia, com as tabelas do Timão e um passatempo diário.",
   "lang": "pt-BR",
   "start_url": "./index.html#capa",
   "scope": "./",
@@ -16,8 +16,8 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Corinthians", "url": "./index.html#corinthians", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Tabelas", "url": "./index.html#tabelas", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Direito", "url": "./index.html#direito", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Esportes", "url": "./index.html#esportes", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Baixadas", "url": "./index.html#baixadas", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Jurídico", "url": "./index.html#juridico", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

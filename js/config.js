@@ -1,7 +1,8 @@
 /* Kazetta — configuração das editorias e campeonatos.
    Cada editoria junta duas fontes:
    - feeds: RSS direto dos veículos (mais estável; funciona mesmo sem o proxy próprio)
-   - queries: buscas no Google Notícias (mais amplas; precisam do proxy /api/proxy para serem confiáveis)
+   - queries: buscas no Google Notícias (mais amplas; só usadas quando o proxy /api/proxy existe, ou seja, na Vercel)
+   Uma editoria com "subs" (Esportes) é montada a partir de subeditorias, cada uma com suas fontes.
    Sintaxe das buscas: OR, aspas para frase exata, site:dominio. */
 window.KZ_CONFIG = {
   recency: 'when:7d',      // janela de recência das buscas no Google Notícias
@@ -9,26 +10,51 @@ window.KZ_CONFIG = {
 
   topics: [
     {
-      id: 'direito', name: 'Direito', color: '#8a1c2b',
-      kicker: 'Tribunais, legislação e advocacia',
+      id: 'juridico', name: 'Jurídico', color: '#8a1c2b',
+      kicker: 'Tribunais, leis e advocacia',
       feeds: [{ url: 'https://www.conjur.com.br/feed/', name: 'Conjur' }, { url: 'https://www.jota.info/feed', name: 'JOTA' }],
       queries: ['STF OR STJ OR OAB OR jurisprudência OR "direito penal" OR "processo penal"']
     },
     {
-      id: 'motocross', name: 'Motocross', color: '#e4572e',
-      kicker: 'Trilha, MX, supercross e mercado de motos',
-      feeds: [{ url: 'https://www.motocrossactionmag.com/feed/', name: 'Motocross Action' }, { url: 'https://www.motoo.com.br/feed/', name: 'Motoo' }, { url: 'https://www.motoadventure.com.br/feed/', name: 'Moto Adventure' }],
-      queries: ['motocross OR supercross OR "Brasileiro de Motocross" OR arenacross OR enduro']
+      id: 'politica', name: 'Política', color: '#6a3d9a',
+      kicker: 'Congresso, governo e eleições',
+      feeds: [
+        { url: 'https://www.poder360.com.br/feed/', name: 'Poder360' },
+        { url: 'https://agenciabrasil.ebc.com.br/rss/politica/feed.xml', name: 'Agência Brasil' },
+        { url: 'https://www.camara.leg.br/noticias/rss/dinamico/POLITICA', name: 'Agência Câmara' },
+        { url: 'https://www12.senado.leg.br/noticias/feed/todasnoticias/rss', name: 'Agência Senado' }
+      ],
+      queries: ['política Brasil Congresso OR Planalto OR eleições']
     },
     {
-      id: 'corinthians', name: 'Corinthians', color: 'var(--ink)',
-      kicker: 'Tudo sobre o Timão',
-      feeds: [{ url: 'https://ge.globo.com/rss/ge/futebol/times/corinthians/', name: 'ge' }, { url: 'https://www.meutimao.com.br/rss/', name: 'Meu Timão' }],
-      queries: ['Corinthians']
+      id: 'esportes', name: 'Esportes', color: '#e4572e',
+      kicker: 'Corinthians, motocross, pesca e mais',
+      subs: [
+        {
+          id: 'esp-corinthians', name: 'Corinthians', color: 'var(--ink)',
+          feeds: [{ url: 'https://ge.globo.com/rss/ge/futebol/times/corinthians/', name: 'ge' }, { url: 'https://www.meutimao.com.br/rss/', name: 'Meu Timão' }],
+          queries: ['Corinthians']
+        },
+        {
+          id: 'esp-motocross', name: 'Motocross', color: '#e4572e',
+          feeds: [{ url: 'https://www.motocrossactionmag.com/feed/', name: 'Motocross Action' }, { url: 'https://www.motoo.com.br/feed/', name: 'Motoo' }, { url: 'https://www.motoadventure.com.br/feed/', name: 'Moto Adventure' }],
+          queries: ['motocross OR supercross OR "Brasileiro de Motocross" OR arenacross OR enduro']
+        },
+        {
+          id: 'esp-pesca', name: 'Pesca', color: '#0e7c86',
+          feeds: [],   // não há feed de pesca ativo: as notícias vêm da busca abaixo e do filtro 'pesca' nos feeds de esporte
+          queries: ['"pesca esportiva" OR "pesca amadora" OR tucunaré OR "torneio de pesca"']
+        },
+        {
+          id: 'esp-geral', name: 'Mais esportes', color: '#b5651d',
+          feeds: [{ url: 'https://ge.globo.com/rss/ge/', name: 'ge' }, { url: 'https://agenciabrasil.ebc.com.br/rss/esportes/feed.xml', name: 'Agência Brasil' }],
+          queries: []
+        }
+      ]
     },
     {
-      id: 'oeste', name: 'Oeste Baiano', color: '#2f7a3a',
-      kicker: 'Barreiras, LEM e região',
+      id: 'locais', name: 'Notícias Locais', color: '#2f7a3a',
+      kicker: 'Barreiras, LEM e Oeste baiano',
       feeds: [{ url: 'https://sigivilares.com.br/feed/', name: 'Blog do Sigi Vilares' }, { url: 'https://aloalosalomao.com.br/feed/', name: 'Alô Alô Salomão' },
         { url: 'https://www.canalrural.com.br/tag/barreiras/feed/', name: 'Canal Rural' }, { url: 'https://jornalgrandebahia.com.br/tag/barreiras/feed/', name: 'Jornal Grande Bahia' }, { url: 'https://jornalgrandebahia.com.br/tag/oeste-da-bahia/feed/', name: 'Jornal Grande Bahia' }],
       queries: ['Barreiras Bahia', '"Luís Eduardo Magalhães" OR "oeste baiano" OR "oeste da Bahia" OR "São Desidério" OR "Formosa do Rio Preto"']
