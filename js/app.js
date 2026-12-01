@@ -74,7 +74,8 @@ function parseRSS(xml, feedUrl){
     const g = n => it.querySelector(n)?.textContent || '';
     const media = it.getElementsByTagNameNS('*', 'content')[0]?.getAttribute('url')
       || it.getElementsByTagNameNS('*', 'thumbnail')[0]?.getAttribute('url')
-      || it.querySelector('enclosure[type^="image"]')?.getAttribute('url') || firstImgIn(g('description'));
+      || it.querySelector('enclosure[type^="image"]')?.getAttribute('url') || firstImgIn(g('description'))
+      || firstImgIn(it.getElementsByTagNameNS('*', 'encoded')[0]?.textContent);
     const isGoogle = /news\.google\./.test(feedUrl);
     const { title, source } = splitTitle(g('title'), g('source') || (isGoogle ? '' : cleanChan(chan, feedUrl)));
     const body = isGoogle ? '' : (it.getElementsByTagNameNS('*', 'encoded')[0]?.textContent || g('description'));
@@ -102,7 +103,7 @@ function viaRss2json(url){
     const isGoogle = /news\.google\./.test(url);
     return j.items.map(it => {
       const { title, source } = splitTitle(it.title, isGoogle ? '' : cleanChan(j.feed?.title || '', url));
-      const img = it.thumbnail || (/(jpe?g|png|webp)/i.test(it.enclosure?.type || it.enclosure?.link || '') ? it.enclosure.link : '') || firstImgIn(it.description);
+      const img = it.thumbnail || (/(jpe?g|png|webp)/i.test(it.enclosure?.type || it.enclosure?.link || '') ? it.enclosure.link : '') || firstImgIn(it.description) || firstImgIn(it.content);
       // rss2json devolve pubDate em UTC, sem fuso
       return { title, source, link: it.link, body: isGoogle ? '' : (it.content || it.description || ''), image: !isGoogle && isImg(img) ? img : '', date: Date.parse(it.pubDate.replace(' ', 'T') + 'Z') || Date.now() };
     });
@@ -182,27 +183,84 @@ const idb = (() => {
   };
 })();
 
+/* ---------- baixadas: texto + fotos guardados no aparelho para ler offline ---------- */
+const OFFLINE_CACHE = 'kazetta-offline';
 let saved = store.get('saved', []);
 const isSaved = link => saved.some(s => s.link === link);
-function toggleSave(item){
-  if (isSaved(item.link)) { saved = saved.filter(s => s.link !== item.link); toast('Removida dos salvos'); }
-  else { saved.unshift({ ...item, savedAt: Date.now() }); saved = saved.slice(0, 200); toast('Notícia salva para ler depois'); }
+const busy = new Set();
+const imgsIn = html => [...(html || '').matchAll(/<img[^>]+src=["']([^"']+)/gi)].map(m => m[1].replace(/&amp;/g, '&'));
+
+async function downloadItem(it){
+  if (busy.has(it.link)) return;
+  if (isSaved(it.link)) return removeDownload(it);
+  busy.add(it.link); syncDlButtons(it.link);
+  toast('Baixando a matéria…');
+  try {
+    await ensureLibs();
+    let html = bodies.get(it.link) || (await idb.get(it.link))?.html || '';
+    let image = it.image || '', title = it.title;
+    if (textLen(html) < 700 || looksCut(html)) {
+      const got = await fetchFullArticle(it.link).catch(() => null);
+      if (got && textLen(got.html) >= 500 && textLen(got.html) > textLen(html)) {
+        html = got.html;
+        if (!image && isImg(got.image)) image = got.image;
+        if (got.title && (it.placeholder || /news\.google\./.test(it.link))) title = got.title;
+      }
+    }
+    if (textLen(html) < 80) { toast(navigator.onLine ? 'Não foi possível baixar o texto desta matéria' : 'Sem internet para baixar agora'); return; }
+    bodies.set(it.link, html);
+    await idb.put(it.link, { html, ts: Date.now(), offline: true });
+    // fotos: a principal e até 5 do texto
+    const imgs = [...new Set([image, ...imgsIn(html)].filter(isImg))].slice(0, 6);
+    try {
+      const c = await caches.open(OFFLINE_CACHE);
+      await Promise.all(imgs.map(u => fetch(u, { mode: 'no-cors', referrerPolicy: 'no-referrer' }).then(r => c.put(u, r)).catch(() => {})));
+    } catch {}
+    saved = [{ ...it, title, image, imgs, savedAt: Date.now() }, ...saved.filter(x => x.link !== it.link)].slice(0, 300);
+    store.set('saved', saved);
+    toast('Baixada: disponível sem internet');
+  } finally {
+    busy.delete(it.link); syncDlButtons(it.link);
+    if (route === 'salvos') renderSaved();
+  }
+}
+function removeDownload(it){
+  const entry = saved.find(x => x.link === it.link);
+  saved = saved.filter(x => x.link !== it.link);
   store.set('saved', saved);
+  try { caches.open(OFFLINE_CACHE).then(c => (entry?.imgs || []).forEach(u => c.delete(u))); } catch {}
+  toast('Removida das baixadas');
+  syncDlButtons(it.link);
+  if (route === 'salvos') renderSaved();
+}
+function syncDlButtons(link){
+  const s = isSaved(link), b = busy.has(link);
+  document.querySelectorAll(`[data-save="${CSS.escape(link)}"]`).forEach(btn => {
+    btn.setAttribute('aria-pressed', s); btn.classList.toggle('busy', b);
+    btn.setAttribute('aria-label', b ? 'Baixando…' : s ? 'Remover das baixadas' : 'Baixar para ler offline');
+    btn.title = btn.getAttribute('aria-label');
+  });
+  if (readerItem?.link === link) syncReaderSave();
 }
 
 /* ---------- render: notícias ---------- */
 const itemIndex = new Map();
-function storyHTML(it, topic, cls = ''){
-  itemIndex.set(it.link, { ...it, topic: topic?.id });
-  const s = isSaved(it.link);
-  const pic = cls.includes('big') && it.image ? `<a class="pic" href="${esc(it.link)}" target="_blank" rel="noopener" tabindex="-1"><img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>` : '';
-  if (readSet.has(it.link)) cls += ' read';
-  return `<article class="story ${cls}" style="--c:${topic?.color || 'var(--ink)'}">${pic}
-    <h3><a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.title)}</a></h3>
-    <div class="src">${it.source ? `<b>${esc(it.source)}</b><span>·</span>` : ''}<time datetime="${new Date(it.date).toISOString()}">${fmtAgo(it.date)}</time></div>
-    <button class="save" type="button" data-save="${esc(it.link)}" aria-pressed="${s}" aria-label="${s ? 'Remover dos salvos' : 'Salvar para ler depois'}">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-    </button>
+const DL_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="dl-arrow" d="M12 4v11m-5-5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="dl-check" d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const picHTML = (it, eager) => it.image
+  ? `<a class="pic" href="${esc(it.link)}" tabindex="-1" aria-hidden="true"><img src="${esc(it.image)}" alt="" ${eager ? '' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.pic').remove()"></a>` : '';
+// variantes: 'row' (lista, foto pequena à direita), 'card' (foto em cima), 'big' (manchete grande)
+function storyHTML(it, topic, variant = 'row', withDek = false){
+  itemIndex.set(it.link, { ...it, topic: topic?.id ?? it.topic });
+  const s = isSaved(it.link), lbl = s ? 'Remover das baixadas' : 'Baixar para ler offline';
+  const dek = withDek ? excerpt(bodies.get(it.link), variant === 'big' ? 260 : 150, it.title) : '';
+  return `<article class="story ${variant}${readSet.has(it.link) ? ' read' : ''}${it.image ? ' has-pic' : ''}" style="--c:${topic?.color || 'var(--ink)'}">
+    ${picHTML(it, variant === 'big')}
+    <div class="txt">
+      <h3><a href="${esc(it.link)}">${esc(it.title)}</a></h3>
+      ${dek ? `<p class="dek">${esc(dek)}</p>` : ''}
+      <div class="src">${it.source ? `<b>${esc(it.source)}</b><span>·</span>` : ''}<time datetime="${new Date(it.date).toISOString()}">${fmtAgo(it.date)}</time>${s ? '<span class="off">· disponível offline</span>' : ''}</div>
+    </div>
+    <button class="save" type="button" data-save="${esc(it.link)}" aria-pressed="${s}" aria-label="${lbl}" title="${lbl}">${DL_ICON}</button>
   </article>`;
 }
 const filterQ = items => {
@@ -247,25 +305,26 @@ function paintFront(blocks){
   const side = firsts.slice(1, 5).sort((a, b) => b.date - a.date);
   const used = new Set(firsts.slice(0, 5).map(f => f.link));
   { const { t, ...it } = lead; itemIndex.set(it.link, { ...it, topic: t.id }); }
+  const kick = t => `<p class="kicker" style="--c:${t.color}">${esc(t.name)}</p>`;
   main.innerHTML = `
     <section class="front" aria-label="Destaques">
       <div class="lead" style="--c:${lead.t.color}">
-        ${lead.image ? `<a class="pic" href="${esc(lead.link)}" target="_blank" rel="noopener" tabindex="-1"><img src="${esc(lead.image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>` : ''}
-        <p class="kicker">${esc(lead.t.name)}</p>
-        <h2><a href="${esc(lead.link)}" target="_blank" rel="noopener">${esc(lead.title)}</a></h2>
-        ${lead.image ? '' : (d => d ? `<p class="dek">${esc(d)}</p>` : '')(excerpt(bodies.get(lead.link), 300, lead.title))}
+        ${picHTML(lead, true)}
+        ${kick(lead.t)}
+        <h2><a href="${esc(lead.link)}">${esc(lead.title)}</a></h2>
+        ${(d => d ? `<p class="dek">${esc(d)}</p>` : '')(excerpt(bodies.get(lead.link), lead.image ? 220 : 320, lead.title))}
         <div class="src">${lead.source ? `<b>${esc(lead.source)}</b><span>·</span>` : ''}${fmtAgo(lead.date)}</div>
       </div>
-      <div class="lead-side">${side.map(f => `<div><p class="kicker" style="--c:${f.t.color}">${esc(f.t.name)}</p>${storyHTML(f, f.t)}</div>`).join('')}</div>
+      <div class="lead-side">${side.map(f => `<div class="side-item">${kick(f.t)}${storyHTML(f, f.t, 'row')}</div>`).join('')}</div>
     </section>
-    <div class="grid">${blocks.map(b => `
-      <section class="col" style="--c:${b.t.color}">
-        <div class="sec-head"><h2>${esc(b.t.name)}</h2><a class="more" href="#${b.t.id}">Ver tudo →</a></div>
-        ${b.d ? filterQ(b.d.items.filter(i => !used.has(i.link))).slice(0, 4).map(i => storyHTML(i, b.t)).join('') || '<p class="empty">Nada encontrado.</p>'
+    ${blocks.map(b => `
+      <section class="topic-band" style="--c:${b.t.color}">
+        <div class="sec-head"><h2>${esc(b.t.name)}</h2><span class="meta">${esc(b.t.kicker)}</span><a class="more" href="#${b.t.id}">Ver tudo →</a></div>
+        ${b.d ? (items => items.length ? `<div class="cards">${items.map(i => storyHTML(i, b.t, 'card')).join('')}</div>` : '<p class="empty">Nada encontrado.</p>')(
+              filterQ(b.d.items.filter(i => !used.has(i.link))).sort((x, y) => (!!y.image - !!x.image) || (y.date - x.date)).slice(0, 4).sort((x, y) => y.date - x.date))
               : b.pending ? '<p class="empty">Carregando…</p>' : errorNote(b.err || '', b.t.id)}
       </section>`).join('')}
-    </div>
-    <section class="col" id="capa-timao" style="--c:var(--ink)">${timaoHTML}</section>`;
+    <section class="topic-band" id="capa-timao" style="--c:var(--ink)">${timaoHTML}</section>`;
   setStatus(Math.min(...ok.map(b => b.d.ts)));
   if (!blocks.some(b => b.pending)) miniTable();
 }
@@ -280,16 +339,23 @@ async function renderTopic(topic, force){
   main.innerHTML = `
     <div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2>
       <span class="meta">${esc(topic.kicker)} · ${items.length} notícias${d.stale ? ' · versão salva' : ''}</span></div>
-    ${items.length ? `${storyHTML(items[0], topic, 'big')}<div class="list">${items.slice(1).map(i => storyHTML(i, topic)).join('')}</div>`
-                   : '<p class="empty">Nenhuma manchete corresponde à busca.</p>'}`;
+    ${items.length ? (() => {
+        // abre com a notícia mais recente que tem foto; o resto em cartões
+        const li = Math.max(0, items.findIndex(i => i.image && Date.now() - i.date < 24 * 3600e3));
+        const rest = items.filter((_, k) => k !== li);
+        return `<div class="topic-top">${storyHTML(items[li], topic, 'big', true)}
+          <div class="topic-side">${rest.slice(0, 4).map(i => storyHTML(i, topic, 'row')).join('')}</div></div>
+          <div class="cards">${rest.slice(4).map(i => storyHTML(i, topic, 'card')).join('')}</div>`;
+      })() : '<p class="empty">Nenhuma manchete corresponde à busca.</p>'}`;
   setStatus(d.ts);
 }
 
 function renderSaved(){
   const items = filterQ(saved);
-  main.innerHTML = `<div class="sec-head"><h2>Salvos</h2><span class="meta">${saved.length} notícias guardadas neste aparelho</span></div>
-    ${items.length ? `<div class="list">${items.map(i => storyHTML(i, CFG.topics.find(t => t.id === i.topic))).join('')}</div>`
-                   : '<p class="empty">Toque no marcador ao lado de uma manchete para guardá-la aqui.</p>'}`;
+  main.innerHTML = `<div class="sec-head"><h2>Baixadas</h2><span class="meta">${saved.length} ${saved.length === 1 ? 'matéria guardada' : 'matérias guardadas'} neste aparelho · abrem sem internet</span></div>
+    ${items.length ? `<div class="cards">${items.map(i => storyHTML(i, CFG.topics.find(t => t.id === i.topic), 'card')).join('')}</div>`
+                   : `<div class="empty-dl"><p><strong>Nenhuma matéria baixada ainda.</strong></p>
+                      <p>Toque no ícone ${DL_ICON} ao lado de uma notícia, ou em <strong>Baixar</strong> dentro da matéria, para guardar o texto e as fotos e ler mesmo sem internet.</p></div>`}`;
 }
 
 /* ---------- esportes ---------- */
@@ -430,7 +496,7 @@ async function miniTable(){
 }
 
 /* ---------- roteamento ---------- */
-const ROUTES = [{ id: 'capa', name: 'Capa' }, ...CFG.topics, { id: 'tabelas', name: 'Tabelas' }, { id: 'salvos', name: 'Salvos' }];
+const ROUTES = [{ id: 'capa', name: 'Capa' }, ...CFG.topics, { id: 'tabelas', name: 'Tabelas' }, { id: 'salvos', name: 'Baixadas' }];
 let route = 'capa';
 $('#nav').innerHTML = ROUTES.map(r => `<a href="#${r.id}" data-r="${r.id}" style="--c:${r.color || 'var(--ink)'}">${esc(r.name)}</a>`).join('');
 
@@ -467,11 +533,8 @@ main.addEventListener('click', e => {
   }
   const sv = e.target.closest('[data-save]');
   if (sv) {
-    const it = itemIndex.get(sv.dataset.save); if (!it) return;
-    toggleSave(it);
-    const s = isSaved(it.link);
-    sv.setAttribute('aria-pressed', s); sv.setAttribute('aria-label', s ? 'Remover dos salvos' : 'Salvar para ler depois');
-    if (route === 'salvos') renderSaved();
+    const it = itemIndex.get(sv.dataset.save) || saved.find(x => x.link === sv.dataset.save); if (!it) return;
+    downloadItem(it);
     return;
   }
   const rt = e.target.closest('[data-retry]');
@@ -598,8 +661,8 @@ function pageView(page, url){
 
 function cleanBody(html, it){
   const clean = DOMPurify.sanitize(html, {
-    FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'object', 'embed', 'svg', 'noscript'],
-    FORBID_ATTR: ['style', 'class', 'id', 'width', 'height', 'align', 'onerror', 'onload']
+    FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'object', 'embed', 'svg', 'noscript', 'source'],
+    FORBID_ATTR: ['style', 'class', 'id', 'width', 'height', 'align', 'onerror', 'onload', 'srcset', 'sizes']
   });
   const box = document.createElement('div'); box.innerHTML = clean;
   box.querySelectorAll('p, div').forEach(p => {
@@ -681,7 +744,9 @@ async function renderReader(it){
       rBody.append(pageView(got.page, realUrl));
     } else {
       const hasProxy = await probeProxy();
-      rBody.insertAdjacentHTML('beforeend', `<div class="note r-note">${hasProxy
+      rBody.insertAdjacentHTML('beforeend', `<div class="note r-note">${!navigator.onLine
+        ? 'Você está sem internet e esta matéria não foi baixada. Quando estiver conectado, toque em <strong>Baixar</strong> para guardá-la.'
+        : hasProxy
         ? 'O site do veículo não respondeu agora. Tente de novo em instantes.'
         : 'Este veículo envia só um resumo. Para abrir a matéria completa dentro do Kazetta, o app precisa estar publicado na <strong>Vercel</strong> (veja o README).'}</div>`);
     }
@@ -708,17 +773,16 @@ rBody.addEventListener('click', e => {
 });
 
 function syncReaderSave(){
-  const s = readerItem && isSaved(readerItem.link);
-  $('#rSave').setAttribute('aria-pressed', !!s);
-  $('#rSave span').textContent = s ? 'Salva' : 'Salvar';
+  const s = readerItem && isSaved(readerItem.link), b = readerItem && busy.has(readerItem.link);
+  $('#rSave').setAttribute('aria-pressed', !!s); $('#rSave').classList.toggle('busy', !!b);
+  $('#rSave span').textContent = b ? 'Baixando…' : s ? 'Baixada' : 'Baixar';
+  $('#rSave').setAttribute('aria-label', s ? 'Remover das baixadas' : 'Baixar para ler offline');
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeReader(); });
 $('#rClose').addEventListener('click', closeReader);
 $('#rSave').addEventListener('click', () => {
   if (!readerItem) return;
-  toggleSave(readerItem); syncReaderSave();
-  document.querySelectorAll(`[data-save="${CSS.escape(readerItem.link)}"]`).forEach(b => b.setAttribute('aria-pressed', isSaved(readerItem.link)));
-  if (route === 'salvos') renderSaved();
+  downloadItem(readerItem);
 });
 $('#rShare').addEventListener('click', async () => {
   if (!readerItem) return;

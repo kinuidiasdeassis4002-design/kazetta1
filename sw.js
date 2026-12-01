@@ -4,12 +4,13 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '1.6.0';
-const NOTES = 'Atualização automática: o app agora avisa quando há versão nova e se atualiza com um toque.';
+const VERSION = '1.7.0';
+const NOTES = 'Baixe matérias (texto e fotos) para ler sem internet, notícias com fotos e layout que aproveita a tela larga no Windows.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar
 const STATIC_CACHE = 'kazetta-static';
+const OFFLINE_CACHE = 'kazetta-offline'; // fotos das matérias baixadas (o app grava aqui)
 const SHELL = [
   './', './index.html', './css/styles.css', './js/config.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
@@ -67,7 +68,11 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (isData(url)) { e.respondWith(networkFirst(req)); return; }
   if (isStatic(url)) { e.respondWith(staleWhileRevalidate(req)); return; }
-  if (url.origin !== location.origin) return;
+  // fotos de outros sites: usa a cópia baixada, se houver; senão busca na internet
+  if (url.origin !== location.origin) {
+    if (req.destination === 'image') e.respondWith(caches.open(OFFLINE_CACHE).then(c => c.match(req.url)).then(hit => hit || fetch(req)));
+    return;
+  }
   // Página: sempre a da versão instalada (HTML e JS da mesma versão, nunca misturados)
   if (req.mode === 'navigate') { e.respondWith(caches.open(SHELL_CACHE).then(c => c.match('./index.html')).then(hit => hit || fetch(req))); return; }
   e.respondWith(fromShell(req));
