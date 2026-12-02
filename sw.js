@@ -4,15 +4,15 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '1.8.0';
-const NOTES = 'Novas abas (Jurídico, Política, Esportes com tabelas, Notícias Locais), caça-palavras na capa a cada 12 h e leitura de matérias redesenhada para o computador.';
+const VERSION = '1.9.0';
+const NOTES = 'Nova aba Cultura, cotação do dólar na capa, fogos quando o Timão vence e notificações de notícias importantes (ative no sino).';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar
 const STATIC_CACHE = 'kazetta-static';
 const OFFLINE_CACHE = 'kazetta-offline'; // fotos das matérias baixadas (o app grava aqui)
 const SHELL = [
-  './', './index.html', './css/styles.css', './js/config.js', './js/game.js', './js/app.js', './manifest.webmanifest',
+  './', './index.html', './css/styles.css', './js/config.js', './js/game.js', './js/fx.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
   './js/vendor/purify.min.js', './js/vendor/readability.js'
 ];
@@ -34,7 +34,26 @@ self.addEventListener('message', e => {
   if (e.data?.type === 'INFO') e.ports[0]?.postMessage({ version: VERSION, notes: NOTES });
 });
 
-const isData = url => /api\.rss2json\.com|site\.api\.espn\.com/.test(url.host) || url.pathname.includes('/api/proxy');
+/* ---------- notificações ---------- */
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data.json(); } catch { d = { title: 'Kazetta', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Kazetta', {
+    body: d.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: d.tag, renotify: !!d.tag,
+    data: { url: d.url || './index.html' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './index.html', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open) { open.postMessage({ type: 'OPEN', url }); return open.focus(); }
+    return self.clients.openWindow(url);
+  }));
+});
+
+const isData = url => /api\.rss2json\.com|site\.api\.espn\.com|economia\.awesomeapi\.com\.br/.test(url.host) || url.pathname.includes('/api/proxy');
 const isStatic = url => /a\.espncdn\.com/.test(url.host);
 
 async function networkFirst(req){

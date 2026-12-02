@@ -24,7 +24,7 @@
       <span class="status" id="status" aria-live="polite"></span>
     </div>
     <h1 class="logo"><a href="#capa" aria-label="Kazetta, ir para a capa">Kazetta</a></h1>
-    <p class="tagline">Jurídico · Política · Esportes · Notícias Locais · Tecnologia</p>
+    <p class="tagline">Jurídico · Política · Esportes · Notícias Locais · Cultura · Tecnologia</p>
   </header>
 
   <nav class="sections" aria-label="Editorias">
@@ -44,6 +44,9 @@
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <span>Baixadas</span><b class="count" id="dlCount" hidden></b>
     </a>
+    <button class="btn" id="notifBtn" type="button" title="Notificações" aria-label="Notificações">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
     <button class="btn install" id="install" type="button" hidden>Instalar app</button>
   </div>
 
@@ -79,6 +82,13 @@
     </article>
   </div>
 
+  <div class="modal" id="notif" role="dialog" aria-modal="true" aria-labelledby="notifTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><h2 id="notifTitle">Notificações</h2><button class="r-btn" id="notifClose" type="button" aria-label="Fechar">✕</button></div>
+      <div id="notifBody"></div>
+    </div>
+  </div>
+
   <div class="ios-hint" id="iosHint" hidden>
     <p>Para instalar o Kazetta: no Safari, toque em <strong>Compartilhar</strong> (quadrado com seta, embaixo no iPhone e no topo no iPad) e depois em <strong>Adicionar à Tela de Início</strong>.</p>
     <button class="btn" type="button" id="iosClose">Entendi</button>
@@ -105,6 +115,7 @@
   <script src="js/vendor/purify.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/fx.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

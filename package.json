@@ -1,0 +1,9 @@
+{
+  "name": "kazetta",
+  "private": true,
+  "type": "module",
+  "description": "Kazetta — jornal digital (PWA). As dependências abaixo são usadas só pelas funções da pasta api/ na Vercel.",
+  "dependencies": {
+    "web-push": "3.6.7"
+  }
+}

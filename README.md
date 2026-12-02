@@ -1,6 +1,6 @@
 # Kazetta — jornal digital (PWA)
 
-Abas **Capa, Jurídico, Política, Esportes, Notícias Locais e Tecnologia**. Esportes reúne Corinthians, motocross, pesca e esporte em geral, com as **tabelas e jogos do Corinthians** (Brasileirão, Libertadores, Paulistão e Copa do Brasil). A capa traz um **caça-palavras** que muda a cada 12 horas (00h e 12h). Matérias baixadas ficam no botão **Baixadas**, na barra ao lado da busca. Funciona como app instalável no celular e abre offline com a última edição salva.
+Abas **Capa, Jurídico, Política, Esportes, Notícias Locais, Cultura e Tecnologia**. A capa abre com a **cotação do dólar e do euro**, atualizada a cada minuto (AwesomeAPI), e mostra **fogos de artifício** na primeira abertura depois de uma vitória do Corinthians (até 72 h após o jogo, uma vez por vitória; para ver a prévia, abra o endereço do app com `?fogos` no final). Esportes reúne Corinthians, motocross, pesca e esporte em geral, com as **tabelas e jogos do Corinthians** (Brasileirão, Libertadores, Paulistão e Copa do Brasil). A capa traz um **caça-palavras** que muda a cada 12 horas (00h e 12h). Matérias baixadas ficam no botão **Baixadas**, na barra ao lado da busca. Funciona como app instalável no celular e abre offline com a última edição salva.
 
 ## Instalar nos seus aparelhos
 
@@ -46,6 +46,19 @@ Notícias salvas, lidas e textos guardados para ler offline continuam depois da 
 
 **Regra para quem altera o código:** toda mudança precisa alterar `VERSION` (e de preferência `NOTES`) no topo do `sw.js`. É essa mudança que faz os aparelhos perceberem a versão nova. Sem ela, os aparelhos continuam na versão antiga.
 
+## Notificações (opcional, configuração única)
+
+O Kazetta pode avisar no aparelho as notícias importantes: resultado dos jogos do Timão, decisões do STF e STJ, votações no Congresso, ocorrências em Barreiras e região etc. São no máximo 6 por dia, nada entre 23h e 7h (exceto o resultado do Timão), e cada aparelho escolhe as editorias. Para funcionar, o servidor precisa de quatro coisas:
+
+1. **Banco gratuito:** na Vercel, projeto → **Storage** → **Create Database** → **Upstash (Redis)**, plano grátis, conectado ao projeto.
+2. **Chaves:** no app, toque no **sino** → **Gerar chaves**. Copie as 3 variáveis (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`) para **Settings → Environment Variables** do projeto na Vercel. As chaves são geradas no próprio aparelho e não são enviadas a lugar nenhum.
+3. **Redeploy:** em **Deployments**, menu ⋯ do último deploy → **Redeploy**.
+4. **Agendador:** em **cron-job.org** (grátis), crie uma tarefa a cada 15 minutos com o endereço que o app mostra (`.../api/push?action=run&key=...`).
+
+Depois, em cada aparelho: sino → **Receber notificações** → permitir. **No iPhone e no iPad, só funciona com o Kazetta instalado na Tela de Início (iOS 16.4+).** O botão "Enviar notificação de teste" confirma que está tudo certo.
+
+Para conferir o que seria enviado agora, sem enviar nada, abra o endereço do agendador com `&dry=1` no final.
+
 ## Estrutura
 
 | Arquivo | Função |
@@ -58,6 +71,8 @@ Notícias salvas, lidas e textos guardados para ler offline continuam depois da 
 | `sw.js` | Service worker: offline e cache |
 | `manifest.webmanifest` + `icons/` | Dados de instalação do app |
 | `api/proxy.js` | Proxy de feeds, páginas e links do Google Notícias (só roda na Vercel) |
+| `api/push.js` + `package.json` | Servidor de notificações: inscrições, escolha das notícias importantes e envio (só na Vercel) |
+| `js/fx.js` | Fogos de artifício da vitória do Timão |
 | `js/vendor/` | Readability (Mozilla) e DOMPurify, para o modo leitura |
 
 ## Personalizar

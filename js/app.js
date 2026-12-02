@@ -322,6 +322,32 @@ async function renderFront(force){
 }
 
 let timaoHTML = '';
+
+/* ---------- cotação do dólar (AwesomeAPI), atualizada a cada minuto ---------- */
+const RATES_URL = 'https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL';
+let ratesHTML = (() => { const c = store.get('rates', null); return c ? renderRates(c) : '<p class="rates-wait">Carregando cotação…</p>'; })();
+function renderRates(d){
+  const brl = v => (+v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  const pct = v => `${+v > 0 ? '▲' : +v < 0 ? '▼' : '■'} ${Math.abs(+v).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+  const cls = v => +v > 0 ? 'up' : +v < 0 ? 'down' : '';
+  const u = d.USDBRL, e = d.EURBRL;
+  const when = u.create_date ? new Date(u.create_date.replace(' ', 'T') + '-03:00').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  return `<div class="rate main"><span class="rate-n">Dólar comercial</span><strong class="rate-v">${brl(u.bid)}</strong><span class="rate-p ${cls(u.pctChange)}">${pct(u.pctChange)} hoje</span>
+      <span class="rate-r">mín. ${brl(u.low)} · máx. ${brl(u.high)}</span></div>
+    ${e ? `<div class="rate"><span class="rate-n">Euro</span><strong class="rate-v">${brl(e.bid)}</strong><span class="rate-p ${cls(e.pctChange)}">${pct(e.pctChange)}</span></div>` : ''}
+    <p class="rate-t">${when ? `Cotação das ${when}` : ''} · AwesomeAPI${navigator.onLine ? '' : ' · sem internet: último valor salvo'}</p>`;
+}
+async function updateRates(){
+  try {
+    const r = await fetch(RATES_URL, { cache: 'no-store', signal: timeout(10000) });
+    if (!r.ok) throw 0;
+    const d = await r.json(); if (!d.USDBRL) throw 0;
+    const changed = store.get('rates', null)?.USDBRL?.bid !== d.USDBRL.bid;
+    store.set('rates', d); ratesHTML = renderRates(d);
+    const box = $('#rates'); if (box) { box.innerHTML = ratesHTML; if (changed) { box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash'); } }
+  } catch {}
+}
+setInterval(() => { if (document.visibilityState === 'visible' && route === 'capa') updateRates(); }, 60000);
 const excerpt = (html, n, title = '') => {
   const d = document.createElement('div');
   d.innerHTML = window.DOMPurify ? DOMPurify.sanitize((html || '').replace(/<\/(p|div|h\d|li)>/gi, '</$1> '), { FORBID_TAGS: ['img'] }) : '';
@@ -346,6 +372,7 @@ function paintFront(blocks){
   { const { t, ...it } = lead; itemIndex.set(it.link, { ...it, topic: it.topic || t.id }); }
   const kick = t => `<p class="kicker" style="--c:${t.color}">${esc(t.name)}</p>`;
   main.innerHTML = `
+    <section class="rates" id="rates" aria-label="Cotações">${ratesHTML}</section>
     <section class="front" aria-label="Destaques">
       <div class="lead" style="--c:${lead.t.color}">
         ${picHTML(lead, true)}
@@ -366,6 +393,7 @@ function paintFront(blocks){
       </section>`).join('')}
     <section class="topic-band" id="capa-timao" style="--c:var(--ink)">${timaoHTML}</section>`;
   setStatus(Math.min(...ok.map(b => b.d.ts)));
+  if (!paintFront.ratesOnce) { paintFront.ratesOnce = true; updateRates(); }
   try { window.KZGame?.mount($('#game')); } catch {}
   if (!blocks.some(b => b.pending)) miniTable();
 }
@@ -563,6 +591,140 @@ async function miniTable(){
       <div class="sports">${tableHTML({ rows: slice }, comp, `${comp.name} — posição atual`)}<div>${next ? `<p class="kicker">Próximo jogo</p>${matchHTML(next)}` : ''}</div></div>`;
   } catch { $('#capa-timao')?.remove(); }
 }
+
+/* ---------- fogos: vitória do Corinthians ---------- */
+let lastVictoryCheck = 0;
+async function checkVictory(preview){
+  if (preview) return window.KZFx?.celebrate({ title: 'VITÓRIA DO TIMÃO!', line: 'Corinthians 2 × 1 Adversário', sub: 'Prévia da comemoração' });
+  if (Date.now() - lastVictoryCheck < 10 * 60000) return;
+  lastVictoryCheck = Date.now();
+  try {
+    const cached = store.get('matches', null);
+    const ms = await loadMatches(!cached || Date.now() - cached.ts > 10 * 60000);
+    const last = ms.filter(m => m.done).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
+    if (!last || Date.now() - Date.parse(last.date) > 72 * 3600e3) return;
+    const me = last.home.id === CFG.teamId ? last.home : last.away, op = me === last.home ? last.away : last.home;
+    if (!(+me.score > +op.score)) return;
+    const seen = store.get('fx', []);
+    if (seen.includes(last.id)) return;
+    store.set('fx', [...seen, last.id].slice(-30));
+    window.KZFx?.celebrate({ title: 'VITÓRIA DO TIMÃO!', line: `Corinthians ${esc(me.score)} × ${esc(op.score)} ${esc(op.name)}`,
+      sub: `${esc(last.comp)} · ${esc(fmtDate(last.date, { weekday: 'long', day: 'numeric', month: 'long' }))}` });
+  } catch {}
+}
+
+/* ---------- notificações ---------- */
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const PUSH_TOPICS = [['timao', 'Resultado dos jogos do Timão'], ...CFG.topics.map(t => [t.id, t.name])];
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOSdev = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+async function pushConfig(){ try { const r = await fetch('api/push?action=config', { cache: 'no-store', signal: timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; } }
+async function currentSub(){ try { return await (await navigator.serviceWorker.ready).pushManager.getSubscription(); } catch { return null; } }
+async function postPush(action, body){
+  const r = await fetch('api/push?action=' + action, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j;
+}
+async function openNotif(){
+  const dlg = $('#notif'), box = $('#notifBody');
+  dlg.hidden = false; document.body.classList.add('noscroll');
+  box.innerHTML = '<p class="r-wait">Verificando…</p>';
+  $('#notifClose').focus();
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!supported || (isIOSdev() && !isStandalone())) {
+    box.innerHTML = isIOSdev()
+      ? '<p>No iPhone e no iPad, as notificações só funcionam com o Kazetta <strong>instalado na Tela de Início</strong> (iOS 16.4 ou mais novo).</p><p>No Safari: <strong>Compartilhar → Adicionar à Tela de Início</strong>. Depois abra o Kazetta pelo ícone e volte aqui.</p>'
+      : '<p>Este navegador não aceita notificações de apps web. No Windows, use o Microsoft Edge ou o Google Chrome.</p>';
+    return;
+  }
+  const cfg = await pushConfig();
+  if (!cfg) { box.innerHTML = '<p>O servidor de notificações não respondeu. Elas só funcionam com o Kazetta publicado na Vercel.</p>'; return; }
+  if (!cfg.enabled) return renderSetup(box, cfg);
+  const sub = await currentSub();
+  const prefs = store.get('pushTopics', ['timao', 'juridico', 'esportes', 'locais']);
+  const on = !!sub && Notification.permission === 'granted';
+  box.innerHTML = `
+    <label class="switch"><input type="checkbox" id="pushOn" ${on ? 'checked' : ''}><span>Receber notificações neste aparelho</span></label>
+    <p class="muted">O Kazetta avisa só o que for importante: no máximo 6 por dia, nada entre 23h e 7h (menos o resultado do Timão).</p>
+    <fieldset class="topics" ${on ? '' : 'disabled'}><legend>Quero ser avisado sobre</legend>
+      ${PUSH_TOPICS.map(([id, name]) => `<label><input type="checkbox" value="${id}" ${prefs.includes(id) ? 'checked' : ''}> ${esc(name)}</label>`).join('')}
+    </fieldset>
+    <div class="notif-actions"><button class="btn" type="button" id="pushTest" ${on ? '' : 'disabled'}>Enviar notificação de teste</button></div>
+    <p class="muted" id="pushMsg" aria-live="polite">${Notification.permission === 'denied' ? 'As notificações estão bloqueadas nas configurações do aparelho para este app. Libere por lá para ativar.' : ''}</p>`;
+  const msg = t => { $('#pushMsg').textContent = t; };
+  const topicsNow = () => [...box.querySelectorAll('.topics input:checked')].map(i => i.value);
+  $('#pushOn').addEventListener('change', async e => {
+    const want = e.target.checked;
+    try {
+      if (want) {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { e.target.checked = false; msg('Permissão não concedida. Você pode liberar depois nas configurações do aparelho.'); return; }
+        const reg = await navigator.serviceWorker.ready;
+        const s2 = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(cfg.publicKey) });
+        await postPush('subscribe', { subscription: s2.toJSON(), topics: topicsNow() });
+        msg('Pronto! Este aparelho vai receber as notícias importantes.');
+      } else {
+        const s2 = await currentSub();
+        if (s2) { await postPush('unsubscribe', { subscription: s2.toJSON() }).catch(() => {}); await s2.unsubscribe(); }
+        msg('Notificações desligadas neste aparelho.');
+      }
+      box.querySelector('.topics').disabled = !want; $('#pushTest').disabled = !want;
+    } catch (err) { e.target.checked = !want; msg('Não foi possível: ' + err.message); }
+  });
+  box.querySelector('.topics').addEventListener('change', async () => {
+    const t = topicsNow(); store.set('pushTopics', t);
+    const s2 = await currentSub(); if (s2) postPush('subscribe', { subscription: s2.toJSON(), topics: t }).then(() => msg('Preferências salvas.')).catch(err => msg(err.message));
+  });
+  $('#pushTest').addEventListener('click', async () => {
+    const s2 = await currentSub(); if (!s2) return;
+    try { await postPush('test', { subscription: s2.toJSON() }); msg('Teste enviado. Deve chegar em alguns segundos.'); } catch (err) { msg('Falhou: ' + err.message); }
+  });
+}
+// Configuração única do servidor: gera as chaves aqui no aparelho (nada é enviado)
+function renderSetup(box, cfg){
+  box.innerHTML = `
+    <p><strong>Falta configurar o servidor de notificações (uma vez só).</strong> Faltando agora: ${esc(cfg.missing.join(', '))}.</p>
+    <ol class="setup">
+      <li>Na Vercel, abra o projeto do Kazetta → <strong>Storage</strong> → <strong>Create Database</strong> → <strong>Upstash (Redis)</strong> → plano grátis → conecte ao projeto.</li>
+      <li>Toque em <strong>Gerar chaves</strong> abaixo e copie as 3 linhas para <strong>Settings → Environment Variables</strong> do projeto (nome à esquerda, valor à direita).</li>
+      <li>Em <strong>Deployments</strong>, abra o menu ⋯ do último deploy e escolha <strong>Redeploy</strong>.</li>
+      <li>Em <strong>cron-job.org</strong> (grátis), crie uma tarefa a cada 15 minutos chamando o endereço mostrado abaixo.</li>
+      <li>Volte aqui e ative as notificações em cada aparelho.</li>
+    </ol>
+    <button class="btn install" type="button" id="genKeys">Gerar chaves</button>
+    <div id="keysOut"></div>`;
+  $('#genKeys').addEventListener('click', async () => {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const pub = b64u(await crypto.subtle.exportKey('raw', kp.publicKey));
+    const priv = (await crypto.subtle.exportKey('jwk', kp.privateKey)).d;
+    const secret = b64u(crypto.getRandomValues(new Uint8Array(24)));
+    const cron = new URL('api/push?action=run&key=' + secret, location.href).href;
+    const row = (k, v) => `<div class="kv"><code class="k">${k}</code><code class="v">${esc(v)}</code><button class="btn" type="button" data-copy="${esc(v)}">Copiar</button></div>`;
+    $('#keysOut').innerHTML = `<p class="muted">Guarde estes valores só na Vercel. A chave privada e o segredo não devem ser compartilhados.</p>
+      ${row('VAPID_PUBLIC_KEY', pub)}${row('VAPID_PRIVATE_KEY', priv)}${row('CRON_SECRET', secret)}
+      <p class="muted">Endereço para o cron-job.org:</p>${row('URL', cron)}`;
+  });
+  box.addEventListener('click', async e => {
+    const b = e.target.closest('[data-copy]'); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copiado'; } catch { b.textContent = 'Selecione e copie'; }
+  });
+}
+function closeNotif(){ $('#notif').hidden = true; document.body.classList.remove('noscroll'); }
+$('#notifBtn').addEventListener('click', openNotif);
+$('#notifClose').addEventListener('click', closeNotif);
+$('#notif').addEventListener('click', e => { if (e.target.id === 'notif') closeNotif(); });
+
+// Abrir matéria vinda de notificação (?ler=endereço)
+function openFromLink(link, topicId){
+  const known = [...ALL_TOPICS.map(t => cachedNews(t.id)?.items || []), saved].flat().find(i => i.link === link);
+  openReader(known || { title: 'Carregando matéria…', link, source: hostName(link), date: Date.now(), topic: topicId, image: '', placeholder: true });
+}
+navigator.serviceWorker?.addEventListener('message', e => {
+  if (e.data?.type !== 'OPEN') return;
+  const u = new URL(e.data.url, location.href), ler = u.searchParams.get('ler');
+  if (u.hash && u.hash !== location.hash) location.hash = u.hash;
+  if (ler) setTimeout(() => openFromLink(ler, u.hash.slice(1)), 300);
+});
 
 /* ---------- roteamento ---------- */
 const ROUTES = [{ id: 'capa', name: 'Capa' }, ...CFG.topics];
@@ -881,7 +1043,7 @@ function syncReaderSave(){
   $('#rSave span').textContent = b ? 'Baixando…' : s ? 'Baixada' : 'Baixar';
   $('#rSave').setAttribute('aria-label', s ? 'Remover das baixadas' : 'Baixar para ler offline');
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeReader(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#notif').hidden) closeNotif(); else closeReader(); } });
 $('#rClose').addEventListener('click', closeReader);
 $('#rSave').addEventListener('click', () => {
   if (!readerItem) return;
@@ -900,4 +1062,12 @@ idb.prune(new Set(saved.map(s => s.link)));
 /* ---------- início ---------- */
 $('#hoje').textContent = 'Barreiras, ' + new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 go();
+{
+  const q = new URLSearchParams(location.search);
+  const ler = q.get('ler');
+  if (ler) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => openFromLink(ler, location.hash.slice(1)), 400); }
+  setTimeout(() => checkVictory(q.has('fogos')), 1200);
+  if (q.has('fogos')) history.replaceState(null, '', location.pathname + location.hash);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVictory(); });
 }

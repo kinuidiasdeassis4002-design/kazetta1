@@ -1,7 +1,7 @@
 {
   "name": "Kazetta — Jornal digital",
   "short_name": "Kazetta",
-  "description": "Jurídico, Política, Esportes, Notícias Locais e Tecnologia, com as tabelas do Timão e um passatempo diário.",
+  "description": "Jurídico, Política, Esportes, Notícias Locais, Cultura e Tecnologia, com as tabelas do Timão e um passatempo diário.",
   "lang": "pt-BR",
   "start_url": "./index.html#capa",
   "scope": "./",

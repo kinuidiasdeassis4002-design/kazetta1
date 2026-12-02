@@ -13,6 +13,7 @@ const ALLOW = new Set([
   'www.motocrossactionmag.com', 'www.motoo.com.br', 'www.motoadventure.com.br',
   'ge.globo.com', 'www.meutimao.com.br',
   'jornalgrandebahia.com.br', 'www.canalrural.com.br', 'sigivilares.com.br', 'aloalosalomao.com.br',
+  'jornal.usp.br', 'revistacult.uol.com.br', 'www.papelpop.com',
   'www.poder360.com.br', 'agenciabrasil.ebc.com.br', 'www.camara.leg.br', 'www12.senado.leg.br',
   'tecnoblog.net', 'rss.tecmundo.com.br', 'www.tecmundo.com.br', 'canaltech.com.br'
 ]);

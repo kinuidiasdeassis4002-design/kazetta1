@@ -60,6 +60,17 @@ window.KZ_CONFIG = {
       queries: ['Barreiras Bahia', '"Luís Eduardo Magalhães" OR "oeste baiano" OR "oeste da Bahia" OR "São Desidério" OR "Formosa do Rio Preto"']
     },
     {
+      id: 'cultura', name: 'Cultura', color: '#b0306a',
+      kicker: 'Cinema, música, livros, arte e eventos',
+      feeds: [
+        { url: 'https://agenciabrasil.ebc.com.br/rss/cultura/feed.xml', name: 'Agência Brasil' },
+        { url: 'https://jornal.usp.br/editorias/cultura/feed/', name: 'Jornal da USP' },
+        { url: 'https://revistacult.uol.com.br/home/feed/', name: 'Revista Cult' },
+        { url: 'https://www.papelpop.com/feed/', name: 'PapelPop' }
+      ],
+      queries: ['cinema OR "estreia" OR festival OR exposição OR "show" cultura Brasil', '(Barreiras OR "oeste baiano" OR "Luís Eduardo Magalhães") (show OR festival OR cultura OR teatro OR exposição)']
+    },
+    {
       id: 'tecnologia', name: 'Tecnologia', color: '#1f4fe0',
       kicker: 'IA, gadgets e internet',
       feeds: [{ url: 'https://tecnoblog.net/feed/', name: 'Tecnoblog' }, { url: 'https://rss.tecmundo.com.br/feed', name: 'TecMundo' }, { url: 'https://canaltech.com.br/rss/', name: 'Canaltech' }],
