@@ -18,9 +18,12 @@ TYPE   : Times New Roman em tudo — título, manchetes, texto e interface.
   --fur:linear-gradient(90deg,#7a0000,#c20000 30%,#ff1f1f 55%,#c20000 78%,#7a0000);
 }
 @media (min-width:1760px){:root{--max:1760px}}
+/* Tema: automático (segue o aparelho), ou fixo pela tela de Configurações (data-theme no <html>) */
 @media (prefers-color-scheme:dark){
-  :root{--bg:#0e0e0e;--paper:#171717;--ink:#efede8;--muted:#a3a19c;--rule:#2e2d2b;--hl:#2b2618}
+  :root:not([data-theme=light]){--bg:#0e0e0e;--paper:#171717;--ink:#efede8;--muted:#a3a19c;--rule:#2e2d2b;--hl:#2b2618}
 }
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e0e0e;--paper:#171717;--ink:#efede8;--muted:#a3a19c;--rule:#2e2d2b;--hl:#2b2618}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:calc(120px + env(safe-area-inset-top));-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 var(--sans);overflow-x:clip;
@@ -373,9 +376,11 @@ body.noscroll{overflow:hidden}
 /* carregando: cabeça da raposa pulsando */
 .loading::before{content:'';display:block;width:56px;height:38px;margin:0 auto 12px;background:url(../icons/brand-head.webp) center/contain no-repeat;animation:sniff 1.4s ease-in-out infinite}
 @keyframes sniff{50%{transform:translateX(6px);opacity:.55}}
-@media (prefers-color-scheme:dark){.loading::before{background-image:url(../icons/brand-head-dark.webp)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .loading::before{background-image:url(../icons/brand-head-dark.webp)}}
+:root[data-theme=dark] .loading::before{background-image:url(../icons/brand-head-dark.webp)}
 .empty-dl::before{content:'';display:block;width:84px;height:58px;margin:0 auto 10px;background:url(../icons/brand-head.webp) center/contain no-repeat;opacity:.9}
-@media (prefers-color-scheme:dark){.empty-dl::before{background-image:url(../icons/brand-head-dark.webp)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .empty-dl::before{background-image:url(../icons/brand-head-dark.webp)}}
+:root[data-theme=dark] .empty-dl::before{background-image:url(../icons/brand-head-dark.webp)}
 /* assinatura no rodapé e cabeça da raposa no leitor */
 .foot{border-top:0;position:relative}
 .foot::before{content:'';position:absolute;left:max(3vw,16px);right:max(3vw,16px);top:0;height:3px;background:var(--fur)}
@@ -402,6 +407,54 @@ body.noscroll{overflow:hidden}
 .splash.out{opacity:0;pointer-events:none}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 @keyframes grow{from{width:0}}
-@media (prefers-color-scheme:dark){.splash{background:#0e0e0e}.splash p{color:#efede8}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .splash{background:#0e0e0e}:root:not([data-theme=light]) .splash p{color:#efede8}}
+:root[data-theme=dark] .splash{background:#0e0e0e}:root[data-theme=dark] .splash p{color:#efede8}
 @media (max-width:600px){.r-brand{display:none}.tagline::before,.tagline::after{display:none}.tagline{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){.loading::before,.splash img,.splash p,.splash span{animation:none}}
+
+/* ---------- Configurações ---------- */
+.cfg-sec{padding:4px 0 14px;border-bottom:1px solid var(--rule)}
+.cfg-sec:last-child{border-bottom:0}
+.cfg-sec h3{font:700 19px var(--serif);margin:12px 0 8px}
+.cfg-sec .muted{margin:6px 0 0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--ink);border-radius:8px;overflow:hidden}
+.seg-o{position:relative;display:block;cursor:pointer}
+.seg-o+.seg-o{border-left:1px solid var(--ink)}
+.seg-o input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg-o span{display:flex;align-items:center;justify-content:center;min-height:44px;font-weight:700;font-size:16px}
+.seg-o input:checked+span{background:var(--ink);color:var(--bg)}
+.seg-o input:focus-visible+span{outline:3px solid var(--brand);outline-offset:-3px}
+.sel select{width:100%;min-height:46px;padding:0 12px;border:1px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);font:17px var(--serif)}
+.cfg-sec details summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
+.cfg-src{margin:4px 0 0;padding-left:18px;font-size:15px;line-height:1.45}
+.cfg-src li{margin:3px 0}
+.switch input{accent-color:var(--brand)}
+@media (max-width:480px){.hide-xs{display:none}}
+
+/* Time do coração nas tabelas */
+.std tr.fav td{background:color-mix(in srgb,#0b6e4f 14%,var(--bg));font-weight:700}
+.legend .fav-i{background:color-mix(in srgb,#0b6e4f 30%,var(--bg))}
+
+/* ---------- Outros campeonatos: carrossel lateral ---------- */
+.world-band .sec-head{flex-wrap:wrap}
+.w-nav{margin-left:auto;display:flex;gap:6px}
+.w-nav .r-btn{width:40px;height:40px;font-size:22px;line-height:1}
+@media (hover:none){.w-nav{display:none}}
+.world{display:grid;grid-auto-flow:column;grid-auto-columns:min(86%,340px);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;
+  overscroll-behavior-x:contain;padding:4px 2px 14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.world:focus-visible{outline:2px solid var(--brand)}
+.wcard{scroll-snap-align:start;border:1px solid var(--rule);border-top:3px solid var(--ink);border-radius:4px;padding:6px 12px 10px;background:var(--bg);align-self:start}
+.wcard header h3{font:700 19px var(--serif);margin:6px 0 0}
+.wcard header p{margin:2px 0 4px;font-size:13px;color:var(--muted)}
+.wcard .wgroup{margin:10px 0 2px;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.wcard details summary{cursor:pointer;font-size:14px;font-weight:700;padding:8px 0 0}
+.wcard details[open] summary{margin-bottom:4px}
+.wcard:has(details[open])>.std.mini,.wcard:has(details[open])>.wgroup{display:none}
+.wcard.wait{min-height:180px}
+.std.mini{font-size:14px}
+.std.mini td{padding:5px 4px}
+.std.mini th{padding:5px 4px}
+.std.mini .team img{width:18px;height:18px}
+.loading.sm{font-size:14px;padding:20px 0}
+.loading.sm::before{width:40px;height:28px}
+@media (min-width:1100px){.world{grid-auto-columns:calc((100% - 42px)/4)}}

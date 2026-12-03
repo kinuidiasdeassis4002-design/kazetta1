@@ -6,7 +6,7 @@
   <title>Kazetta</title>
   <meta name="description" content="Kazetta — jornal digital de Direito, Motocross, Corinthians, Oeste da Bahia e Tecnologia.">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)" data-dark>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
@@ -15,9 +15,32 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Kazetta">
   <link rel="stylesheet" href="css/styles.css">
+  <script>
+  /* Tema escolhido nas Configurações: aplicado antes de pintar a página, para não piscar */
+  window.KZTheme = (function(){
+    var root = document.documentElement;
+    function get(){ try { return JSON.parse(localStorage.getItem('kz:theme') || '"auto"'); } catch (e) { return 'auto'; } }
+    function apply(t){
+      t = t || get();
+      if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme');
+      var q = t === 'dark' ? 'all' : t === 'light' ? 'not all' : '(prefers-color-scheme: dark)';
+      // logos com versão escura: <source media> segue a escolha manual
+      var src = document.querySelectorAll('picture source[data-dark]');
+      for (var i = 0; i < src.length; i++) src[i].media = q;
+      var m = document.querySelectorAll('meta[name=theme-color]');
+      for (var j = 0; j < m.length; j++) {
+        var dark = m[j].getAttribute('data-dark') !== null;
+        m[j].media = t === 'auto' ? (dark ? '(prefers-color-scheme: dark)' : '(prefers-color-scheme: light)') : ((t === 'dark') === dark ? 'all' : 'not all');
+      }
+    }
+    apply();
+    document.addEventListener('DOMContentLoaded', function(){ apply(); });
+    return { get: get, apply: apply };
+  })();
+  </script>
 </head>
 <body>
-  <div class="splash" id="splash" hidden aria-hidden="true"><picture><source srcset="icons/brand-mark-dark.webp" media="(prefers-color-scheme: dark)"><img src="icons/brand-mark.webp" alt=""></picture><p>Kazetta</p><span></span></div>
+  <div class="splash" id="splash" hidden aria-hidden="true"><picture><source srcset="icons/brand-mark-dark.webp" media="(prefers-color-scheme: dark)" data-dark><img src="icons/brand-mark.webp" alt=""></picture><p>Kazetta</p><span></span></div>
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 
   <header class="masthead">
@@ -25,7 +48,7 @@
       <span id="hoje">Barreiras, Bahia</span>
       <span class="status" id="status" aria-live="polite"></span>
     </div>
-    <h1 class="logo"><a href="#capa" aria-label="Kazetta, ir para a capa"><picture><source srcset="icons/brand-mark-dark.webp" media="(prefers-color-scheme: dark)"><img class="brand-mark" src="icons/brand-mark.webp" alt="" width="367" height="360"></picture><span>Kazetta</span></a></h1>
+    <h1 class="logo"><a href="#capa" aria-label="Kazetta, ir para a capa"><picture><source srcset="icons/brand-mark-dark.webp" media="(prefers-color-scheme: dark)" data-dark><img class="brand-mark" src="icons/brand-mark.webp" alt="" width="367" height="360"></picture><span>Kazetta</span></a></h1>
     <p class="tagline">Jurídico · Política · Esportes · Notícias Locais · Cultura · Tecnologia</p>
   </header>
 
@@ -46,8 +69,9 @@
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <span>Baixadas</span><b class="count" id="dlCount" hidden></b>
     </a>
-    <button class="btn" id="notifBtn" type="button" title="Notificações" aria-label="Notificações">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    <button class="btn" id="cfgBtn" type="button" title="Configurações" aria-label="Configurações">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="hide-xs">Ajustes</span>
     </button>
     <button class="btn install" id="install" type="button" hidden>Instalar app</button>
   </div>
@@ -58,7 +82,7 @@
 
   <div class="reader" id="reader" role="dialog" aria-modal="true" aria-labelledby="rTitle" hidden>
     <div class="r-bar">
-      <span class="r-brand" aria-hidden="true"><picture><source srcset="icons/brand-head-dark.webp" media="(prefers-color-scheme: dark)"><img src="icons/brand-head.webp" alt="" width="235" height="160"></picture></span>
+      <span class="r-brand" aria-hidden="true"><picture><source srcset="icons/brand-head-dark.webp" media="(prefers-color-scheme: dark)" data-dark><img src="icons/brand-head.webp" alt="" width="235" height="160"></picture></span>
       <button class="r-btn" id="rClose" type="button" aria-label="Voltar">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Voltar</span>
@@ -83,6 +107,13 @@
       <div class="r-body" id="rBody"></div>
       <aside class="r-aside" id="rAside" aria-label="Mais notícias"></aside>
     </article>
+  </div>
+
+  <div class="modal" id="cfg" role="dialog" aria-modal="true" aria-labelledby="cfgTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><h2 id="cfgTitle">Configurações</h2><button class="r-btn" id="cfgClose" type="button" aria-label="Fechar">✕</button></div>
+      <div id="cfgBody"></div>
+    </div>
   </div>
 
   <div class="modal" id="notif" role="dialog" aria-modal="true" aria-labelledby="notifTitle" hidden>
@@ -111,7 +142,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <footer class="foot">
-    <p class="sig"><picture><source srcset="icons/brand-head-dark.webp" media="(prefers-color-scheme: dark)"><img src="icons/brand-head.webp" alt="" width="235" height="160"></picture><span>Kazetta</span></p>
+    <p class="sig"><picture><source srcset="icons/brand-head-dark.webp" media="(prefers-color-scheme: dark)" data-dark><img src="icons/brand-head.webp" alt="" width="235" height="160"></picture><span>Kazetta</span></p>
     <p class="foot-ver"><span id="ver">Kazetta</span> · <button type="button" class="linkbtn" id="checkUpd">Verificar atualizações</button></p>
     <p><strong>Kazetta</strong> é um leitor pessoal: reúne matérias dos feeds dos veículos e do Google Notícias, e dados esportivos da ESPN. Os textos pertencem aos veículos de origem, sempre indicados em cada matéria.</p>
   </footer>

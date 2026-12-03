@@ -4,8 +4,8 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '2.0.0';
-const NOTES = 'Novo visual com o logo da raposa: cabeçalho, ícone do app, tela de abertura e detalhes em vermelho da marca.';
+const VERSION = '2.1.0';
+const NOTES = 'Nova tela de Configurações (tema claro/escuro, time do coração, esconder notícias antigas), novas fontes (CNN Brasil, Folha, ESPN, Migalhas) e carrossel com tabelas de outros campeonatos.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar

@@ -75,19 +75,28 @@ Para conferir o que seria enviado agora, sem enviar nada, abra o endereço do ag
 | `js/fx.js` | Fogos de artifício da vitória do Timão |
 | `js/vendor/` | Readability (Mozilla) e DOMPurify, para o modo leitura |
 
+## Configurações (botão ⚙ Ajustes)
+
+- **Aparência:** Automático (segue o aparelho), Claro ou Escuro. Fica salvo em cada aparelho.
+- **Time do coração:** escolha um clube da Série A. Ele ganha uma seção em Esportes (feed do ge + busca do Google + manchetes dele que chegam por ge/ESPN/CNN/Folha), aparece na capa e fica marcado em verde nas tabelas. O Corinthians continua sendo o destaque principal. A lista de clubes vem da tabela atual da ESPN, então muda sozinha a cada temporada.
+- **Notícias antigas:** liga/desliga a opção de esconder notícias com mais de 24 horas. As baixadas nunca são escondidas.
+- **Notificações:** mesmo painel de antes, agora dentro de Ajustes.
+
 ## Personalizar
 
 Em `js/config.js`:
 - **Adicionar um veículo:** inclua `{ url: 'https://site.com/feed/', name: 'Nome' }` em `feeds` da editoria. Sites WordPress quase sempre têm feed em `/feed/` (e por tag: `/tag/nome/feed/`). Se usar a Vercel, adicione o domínio também na lista `ALLOW` de `api/proxy.js`.
 - **Mudar uma busca:** edite `queries` (sintaxe do Google Notícias: `OR`, `"frase exata"`, `site:dominio.com`).
 - **Nova editoria:** copie um bloco de `topics` com outro `id`, nome e cor.
+- **Fonte com várias editorias num feed só** (ex.: CNN Brasil): use `path`, por exemplo `{ url: 'https://www.cnnbrasil.com.br/feed/', name: 'CNN Brasil', path: '/politica/' }`.
+- **Outros campeonatos (carrossel):** lista `world`. Só aparecem os que têm rodada entre 10 dias atrás e 14 dias à frente.
 - **Campeonatos:** lista `competitions` (códigos da ESPN). Para a próxima temporada não precisa mudar nada; a ESPN devolve a temporada atual.
 
 Depois de mudar arquivos, aumente `VERSION` em `sw.js` (ex.: `1.6.0` → `1.6.1`) e descreva a mudança em `NOTES`: é isso que dispara o aviso de atualização nos aparelhos.
 
 ## De onde vêm os dados
 
-- **Notícias:** RSS dos próprios veículos (Conjur, JOTA, Poder360, Agência Brasil, Agência Câmara, Agência Senado, ge, Meu Timão, Blog do Sigi Vilares, Alô Alô Salomão, Canal Rural, Jornal Grande Bahia, Tecnoblog, TecMundo, Canaltech, Motoo, Moto Adventure, Motocross Action) + buscas no Google Notícias.
+- **Notícias:** RSS dos próprios veículos (Conjur, JOTA, Poder360, Agência Brasil, Agência Câmara, Agência Senado, ge, Meu Timão, Blog do Sigi Vilares, Alô Alô Salomão, Canal Rural, Jornal Grande Bahia, Tecnoblog, TecMundo, Canaltech, Motoo, Moto Adventure, Motocross Action, CNN Brasil, Folha, ESPN Brasil) + buscas no Google Notícias (inclui Migalhas e CNN Esportes) + buscas no Google Notícias.
 - **Tudo abre dentro do app:** tocar numa manchete abre a matéria no leitor do Kazetta, sem sair para o navegador.
   1. Se o feed já traz o texto completo (a maioria), ele aparece na hora, inclusive sem internet depois.
   2. Se o feed só traz um resumo, o app busca a página do veículo pelo proxy e extrai o texto com o **Readability** (o mesmo do modo leitura do Firefox).
@@ -109,4 +118,6 @@ Depois de mudar arquivos, aumente `VERSION` em `sw.js` (ex.: `1.6.0` → `1.6.1`
 - **O proxy de páginas** aceita qualquer site, mas só responde a chamadas vindas do próprio Kazetta, e recusa endereços de rede interna, arquivos que não são páginas e páginas acima de 4 MB.
 - **Notificações push** não estão incluídas (exigiriam servidor e cadastro de inscrições).
 
+- **Migalhas e CNN Esportes** não têm RSS público que funcione; entram só pela busca do Google Notícias, ou seja, só com o app na Vercel. Matérias de esporte da CNN também chegam pelo feed geral da CNN.
+- **ESPN Brasil e Folha** não mandam fotos no feed: essas notícias aparecem sem imagem na lista.
 - **Pesca:** não há site de pesca com feed ativo; as notícias vêm da busca do Google Notícias (via proxy da Vercel) e de matérias de pesca que aparecem nos feeds gerais de esporte.

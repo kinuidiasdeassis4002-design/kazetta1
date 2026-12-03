@@ -88,12 +88,31 @@ const cleanChan = (t, url) => (t.split(/[|–—-]/)[0].trim() || hostName(url))
 let queue = Promise.resolve();
 const queued = fn => { const p = queue.then(fn, fn); queue = p.catch(() => {}).then(() => new Promise(r => setTimeout(r, 350))); return p; };
 
+// Um mesmo feed pode servir várias editorias (a CNN Brasil tem um feed só): baixa uma vez a cada 2 minutos
+const feedMemo = new Map();
+function rawFeed(url){
+  const m = feedMemo.get(url);
+  if (m && Date.now() - m.ts < 120000) return m.p;
+  const p = (async () => {
+    const r = await viaProxy(url);
+    if (r) return parseRSS(decodeFeed(await r.arrayBuffer(), r.headers.get('content-type')), url);
+    return viaRss2json(url);
+  })();
+  feedMemo.set(url, { ts: Date.now(), p });
+  p.catch(() => feedMemo.delete(url));
+  return p;
+}
+// Alguns feeds (Folha) vêm em ISO-8859-1: respeita o charset do cabeçalho ou da declaração XML
+function decodeFeed(buf, ct){
+  const head = new TextDecoder('latin1').decode(buf.slice(0, 300));
+  const cs = (ct || '').match(/charset=([\w-]+)/i)?.[1] || head.match(/encoding=["']([\w-]+)/i)?.[1] || 'utf-8';
+  try { return new TextDecoder(cs).decode(buf); } catch { return new TextDecoder().decode(buf); }
+}
 async function fetchFeed(src){
   const url = src.url || src, name = src.name || '';
-  const named = items => name ? items.map(i => ({ ...i, source: /news\.google\./.test(url) ? i.source : name })) : items;
-  const p = await viaProxy(url);
-  if (p) return named(parseRSS(await p.text(), url));
-  return named(await viaRss2json(url));
+  let items = await rawFeed(url);
+  if (src.path) items = items.filter(i => { try { return new URL(i.link).pathname.includes(src.path); } catch { return false; } });
+  return name ? items.map(i => ({ ...i, source: /news\.google\./.test(url) ? i.source : name })) : items;
 }
 function viaRss2json(url){
   return queued(async () => {
@@ -155,19 +174,47 @@ async function loadTopic(topic, force){
 }
 
 /* ---------- seções (Esportes é montada a partir das subeditorias) ---------- */
-const ALL_TOPICS = CFG.topics.flatMap(t => t.subs ? [t, ...t.subs.map(s => ({ ...s, parent: t.id, kicker: t.kicker }))] : [t]);
+/* ---------- preferências (tela de Configurações) ---------- */
+const prefs = {
+  get team(){ return store.get('team', null); },          // { id, name, abbr, logo } ou null
+  get only24(){ return store.get('only24', false); }       // esconder notícias com mais de 24 h
+};
+const DAY = 24 * 3600e3;
+const fresh = items => prefs.only24 ? items.filter(i => Date.now() - i.date < DAY) : items;
+const emptyMsg = () => prefs.only24 ? 'Nenhuma notícia nas últimas 24 horas.' : 'Nada encontrado.';
+const teamRe = () => {
+  const t = prefs.team; if (!t || t.id === CFG.teamId) return null;
+  const c = CFG.teams?.[t.id] || {};
+  try { return new RegExp(c.re || t.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), c.cs ? '' : 'i'); } catch { return null; }
+};
+// Subeditoria do time do coração, logo depois do Corinthians
+function teamSub(){
+  const t = prefs.team; if (!t || t.id === CFG.teamId) return null;
+  const c = CFG.teams?.[t.id] || {};
+  return { id: 'esp-time', name: t.name, color: '#0b6e4f', team: t.id,
+    feeds: c.ge ? [{ url: `https://ge.globo.com/rss/ge/${c.ge}/`, name: 'ge' }] : [],
+    queries: [c.q || `"${t.name}" futebol`] };
+}
+function applyTeam(){
+  const esp = CFG.topics.find(t => t.id === 'esportes'); if (!esp) return;
+  esp.subs = esp.subs.filter(s => s.id !== 'esp-time');
+  const ts = teamSub(); if (ts) esp.subs.splice(1, 0, ts);
+  ALL_TOPICS = CFG.topics.flatMap(t => t.subs ? [t, ...t.subs.map(s => ({ ...s, parent: t.id, kicker: t.kicker }))] : [t]);
+}
+let ALL_TOPICS = [];
+applyTeam();
 // ids antigos (matérias baixadas em versões anteriores)
 const ALIAS = { direito: 'juridico', oeste: 'locais', corinthians: 'esp-corinthians', motocross: 'esp-motocross' };
 const topicById = id => ALL_TOPICS.find(t => t.id === (ALIAS[id] || id));
 const PESCA = /\bpesca|pescador|pescaria|tucunar|\banzol/i;
 const titleKey = t => t.toLowerCase().replace(/\W+/g, '').slice(0, 60);
 async function loadSection(t, force){
-  if (!t.subs) return loadTopic(t, force);
+  if (!t.subs) return loadTopic(t, force).then(d => ({ ...d, items: fresh(d.items) }));
   const rs = await Promise.allSettled(t.subs.map(s => loadTopic(s, force)));
   const groups = {}; let ts = Date.now(), any = false;
   t.subs.forEach((s, i) => {
     const ok = rs[i].status === 'fulfilled';
-    groups[s.id] = ok ? rs[i].value.items.map(it => ({ ...it, topic: s.id, sub: s.name })) : [];
+    groups[s.id] = ok ? fresh(rs[i].value.items).map(it => ({ ...it, topic: s.id, sub: s.name })) : [];
     if (ok) { any = true; ts = Math.min(ts, rs[i].value.ts); }
   });
   if (!any) throw new Error(rs.find(r => r.status === 'rejected')?.reason?.message || 'Nenhuma notícia encontrada');
@@ -175,6 +222,13 @@ async function loadSection(t, force){
   if (groups['esp-pesca']) for (const k of Object.keys(groups)) if (k !== 'esp-pesca') {
     groups['esp-pesca'].push(...groups[k].filter(i => PESCA.test(i.title)).map(i => ({ ...i, topic: 'esp-pesca', sub: 'Pesca' })));
     groups[k] = groups[k].filter(i => !PESCA.test(i.title));
+  }
+  // manchetes do time do coração que chegam pelos feeds gerais (ge, ESPN, CNN, Folha) vão para a seção dele
+  const tre = teamRe();
+  if (tre && groups['esp-time'] && groups['esp-geral']) {
+    const sub = t.subs.find(s => s.id === 'esp-time')?.name || '';
+    groups['esp-time'].push(...groups['esp-geral'].filter(i => tre.test(i.title)).map(i => ({ ...i, topic: 'esp-time', sub })));
+    groups['esp-geral'] = groups['esp-geral'].filter(i => !tre.test(i.title));
   }
   // a mesma notícia em duas subeditorias fica só na primeira (Corinthians > Motocross > Pesca > Mais esportes)
   const seen = new Set();
@@ -186,7 +240,7 @@ async function loadSection(t, force){
 function pickSports(d, n = 4){
   const g = d.groups, out = [];
   const take = (id, k) => { for (const i of (g[id] || [])) { if (out.length >= n || k <= 0) break; if (!out.includes(i)) { out.push(i); k--; } } };
-  take('esp-corinthians', 2); take('esp-motocross', 1); take('esp-pesca', 1); take('esp-geral', n);
+  take('esp-corinthians', 2); take('esp-time', 1); take('esp-motocross', 1); take('esp-pesca', 1); take('esp-geral', n);
   take('esp-corinthians', n); take('esp-motocross', n);
   return out;
 }
@@ -386,7 +440,7 @@ function paintFront(blocks){
     ${blocks.map((b, bi) => (bi === 2 ? '<section class="topic-band game-band" id="game"></section>' : '') + `
       <section class="topic-band" style="--c:${b.t.color}">
         <div class="sec-head"><h2>${esc(b.t.name)}</h2><span class="meta">${esc(b.t.kicker)}</span><a class="more" href="#${b.t.id}">Ver tudo →</a></div>
-        ${b.d ? (items => items.length ? `<div class="cards">${items.map(i => storyHTML(i, b.t, 'card')).join('')}</div>` : '<p class="empty">Nada encontrado.</p>')(
+        ${b.d ? (items => items.length ? `<div class="cards">${items.map(i => storyHTML(i, b.t, 'card')).join('')}</div>` : `<p class="empty">${emptyMsg()}</p>`)(
               b.d.groups ? pickSports({ groups: Object.fromEntries(Object.entries(b.d.groups).map(([k, v]) => [k, filterQ(v.filter(i => !used.has(i.link)))])) })
               : filterQ(b.d.items.filter(i => !used.has(i.link))).sort((x, y) => (!!y.image - !!x.image) || (y.date - x.date)).slice(0, 4).sort((x, y) => y.date - x.date))
               : b.pending ? '<p class="empty">Carregando…</p>' : errorNote(b.err || '', b.t.id)}
@@ -405,11 +459,16 @@ async function renderSports(topic, force){
   catch (e) { if (route === topic.id) main.innerHTML = main.firstElementChild.outerHTML + errorNote(e.message, topic.id); }
   if (route !== topic.id) return;
   const tablesBox = '<section class="topic-band" id="tabelas"><div id="tablesBox"></div></section>';
-  if (!d) { main.insertAdjacentHTML('beforeend', tablesBox); renderTables(force, $('#tablesBox')); return; }
+  const worldBox = `<section class="topic-band world-band" id="mundo" aria-label="Outros campeonatos"></section>`;
+  if (!d) { main.insertAdjacentHTML('beforeend', tablesBox + worldBox); renderTables(force, $('#tablesBox')); renderWorld(force); return; }
   const G = Object.fromEntries(Object.entries(d.groups).map(([k, v]) => [k, filterQ(v)]));
   const cor = G['esp-corinthians'] || [];
   const li = cor.findIndex(i => i.image && Date.now() - i.date < 24 * 3600e3);
   const lead = cor[li >= 0 ? li : 0] || pickSports({ groups: G }, 1)[0];
+  if (!lead) {
+    main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div><p class="empty">${emptyMsg()}</p>${tablesBox}${worldBox}`;
+    renderTables(force, $('#tablesBox')); renderWorld(force); return;
+  }
   const side = pickSports({ groups: Object.fromEntries(Object.entries(G).map(([k, v]) => [k, v.filter(i => i !== lead)])) }, 4);
   const shown = new Set([lead, ...side]);
   const band = s => { const items = (G[s.id] || []).filter(i => !shown.has(i)).slice(0, s.id === 'esp-geral' ? 8 : 4);
@@ -418,9 +477,10 @@ async function renderSports(topic, force){
   main.innerHTML = `
     <div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)} · <a href="#tabelas" class="jump">Tabelas do Timão ↓</a></span></div>
     ${lead ? `<div class="topic-top">${storyHTML(lead, topicById(lead.topic), 'big', true)}<div class="topic-side">${side.map(i => storyHTML(i, null, 'row')).join('')}</div></div>` : ''}
-    ${band(topicById('esp-corinthians'))}${tablesBox}${topic.subs.filter(s => s.id !== 'esp-corinthians').map(band).join('')}`;
+    ${band(topicById('esp-corinthians'))}${tablesBox}${worldBox}${topic.subs.filter(s => s.id !== 'esp-corinthians').map(band).join('')}`;
   setStatus(d.ts);
   renderTables(force, $('#tablesBox'));
+  renderWorld(force);
   if (location.hash === '#tabelas') $('#tabelas')?.scrollIntoView();
 }
 
@@ -441,7 +501,7 @@ async function renderTopic(topic, force){
         return `<div class="topic-top">${storyHTML(items[li], topic, 'big', true)}
           <div class="topic-side">${rest.slice(0, 4).map(i => storyHTML(i, topic, 'row')).join('')}</div></div>
           <div class="cards">${rest.slice(4).map(i => storyHTML(i, topic, 'card')).join('')}</div>`;
-      })() : '<p class="empty">Nenhuma manchete corresponde à busca.</p>'}`;
+      })() : `<p class="empty">${$('#q').value.trim() ? 'Nenhuma manchete corresponde à busca.' : emptyMsg()}</p>`}`;
   setStatus(d.ts);
 }
 
@@ -514,8 +574,9 @@ function tableHTML(group, comp, caption){
     ${caption ? `<caption>${esc(caption)}</caption>` : ''}
     <thead><tr><th>#</th><th class="t">Time</th><th>P</th><th>J</th><th>V</th><th class="hide-sm">E</th><th class="hide-sm">D</th><th class="hide-sm">GP</th><th class="hide-sm">GC</th><th>SG</th></tr></thead>
     <tbody>${group.rows.map(r => {
-      const cls = [r.id === CFG.teamId ? 'me' : '', z && r.rank <= z.top ? 'zt' : '', z && r.rank > n - z.bottom ? 'zb' : ''].join(' ');
-      return `<tr class="${cls}"><td class="pos">${r.rank}</td><td class="t">${teamCell(r, r.id === CFG.teamId)}</td><td class="pts">${esc(r.P)}</td><td>${esc(r.J)}</td><td>${esc(r.V)}</td>
+      const fav = r.id === prefs.team?.id && r.id !== CFG.teamId;
+      const cls = [r.id === CFG.teamId ? 'me' : '', fav ? 'fav' : '', z && r.rank <= z.top ? 'zt' : '', z && r.rank > n - z.bottom ? 'zb' : ''].join(' ');
+      return `<tr class="${cls}"><td class="pos">${r.rank}</td><td class="t">${teamCell(r, r.id === CFG.teamId || fav)}</td><td class="pts">${esc(r.P)}</td><td>${esc(r.J)}</td><td>${esc(r.V)}</td>
         <td class="hide-sm">${esc(r.E)}</td><td class="hide-sm">${esc(r.D)}</td><td class="hide-sm">${esc(r.GP)}</td><td class="hide-sm">${esc(r.GC)}</td><td>${esc(r.SG)}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
@@ -560,7 +621,7 @@ async function renderTables(force, box = tablesBox){
       const mine = groups.filter(g => g.rows.some(r => r.id === CFG.teamId));
       const others = groups.filter(g => !mine.includes(g));
       area.innerHTML = groups.length ? mine.map(g => tableHTML(g, comp, groups.length > 1 ? `${comp.name} · ${g.name.replace('Group', 'Grupo')}` : `${comp.name} ${g.name}`)).join('') +
-        (comp.zones ? `<p class="legend"><span><i style="background:#1f4fe0"></i>${comp.zones.top} primeiros</span><span><i style="background:#c0392b"></i>Zona de rebaixamento</span><span><i style="background:var(--hl);outline:1px solid var(--rule)"></i>Corinthians</span></p>` : '') +
+        (comp.zones ? `<p class="legend"><span><i style="background:#1f4fe0"></i>${comp.zones.top} primeiros</span><span><i style="background:#c0392b"></i>Zona de rebaixamento</span><span><i style="background:var(--hl);outline:1px solid var(--rule)"></i>Corinthians</span>${prefs.team && prefs.team.id !== CFG.teamId && groups.some(g => g.rows.some(r => r.id === prefs.team.id)) ? `<span><i class="fav-i"></i>${esc(prefs.team.name)}</span>` : ''}</p>` : '') +
         (others.length ? `<details class="more-groups"><summary>${others.length === 1 ? 'Ver o outro grupo' : `Ver os outros ${others.length} grupos`}</summary>${others.map(g => tableHTML(g, comp, g.name.replace('Group', 'Grupo'))).join('')}</details>` : '')
         : '<p class="empty">Tabela ainda não disponível para esta temporada.</p>';
     } catch (e) { area.innerHTML = errorNote(e.message, 'tabelas'); }
@@ -591,6 +652,161 @@ async function miniTable(){
       <div class="sports">${tableHTML({ rows: slice }, comp, `${comp.name} — posição atual`)}<div>${next ? `<p class="kicker">Próximo jogo</p>${matchHTML(next)}` : ''}</div></div>`;
   } catch { $('#capa-timao')?.remove(); }
 }
+
+/* ---------- outros campeonatos: carrossel lateral (ESPN) ---------- */
+// Campeonato "em andamento" = teve ou terá rodada de 10 dias atrás até 14 dias à frente
+async function leagueActive(lg, force){
+  const key = 'act:' + lg.id, c = store.get(key, null);
+  if (!force && c && Date.now() - c.ts < 6 * 3600e3) return c.v;
+  let v;
+  try {
+    const j = await fetchJSON(`${ESPN}/site/v2/sports/${lg.id}/scoreboard`);
+    const ds = (j.events || []).map(e => Date.parse(e.date)).filter(Boolean);
+    const now = Date.now();
+    const near = ds.filter(d => d > now - 10 * 864e5 && d < now + 14 * 864e5);
+    v = near.length ? { ok: true, when: Math.min(...near.filter(d => d > now - 3 * 3600e3)) || 0, last: Math.max(...near) } : { ok: false };
+    if (v.ok && !isFinite(v.when)) v.when = 0;
+  } catch { v = { ok: true, when: 0, last: 0 }; }   // sem calendário: decide pela tabela
+  store.set(key, { ts: Date.now(), v });
+  return v;
+}
+async function leagueTable(lg, force){
+  const key = 'w:' + lg.id, c = store.get(key, null);
+  if (!force && c && Date.now() - c.ts < 3600e3) return c.data;
+  try {
+    const j = await fetchJSON(`${ESPN}/v2/sports/${lg.id}/standings`);
+    const groups = (j.children?.length ? j.children : [j]).map(g => ({
+      name: g.name || '',
+      rows: (g.standings?.entries || []).map(e => {
+        const who = e.team || e.athlete || {};
+        const st = n => e.stats?.find(s => s.name === n);
+        return {
+          id: who.id, name: who.shortDisplayName || who.displayName || who.name || '', logo: teamLogo(who),
+          flag: who.flag?.href || '', rank: +(st('rank')?.value ?? st('playoffSeed')?.value ?? 0),
+          P: st('points')?.displayValue ?? '', J: st('gamesPlayed')?.displayValue ?? '', SG: st('pointDifferential')?.displayValue ?? '',
+          V: st('wins')?.displayValue ?? '', D: st('losses')?.displayValue ?? '', PCT: st('winPercent')?.displayValue ?? '',
+          PTS: st('championshipPts')?.displayValue ?? st('points')?.displayValue ?? ''
+        };
+      }).sort((a, b) => (a.rank || 999) - (b.rank || 999))
+    })).filter(g => g.rows.length);
+    const data = { name: j.name || lg.name, groups };
+    store.set(key, { ts: Date.now(), data });
+    return data;
+  } catch (e) { if (c) return c.data; throw e; }
+}
+const ptGroup = n => n.replace(/^Group /, 'Grupo ').replace('Eastern Conference', 'Conferência Leste').replace('Western Conference', 'Conferência Oeste')
+  .replace('Driver Standings', 'Pilotos').replace('Constructor Standings', 'Construtores').replace(/American Football Conference/, 'AFC').replace(/National Football Conference/, 'NFC');
+function worldTable(lg, g, limit){
+  const fav = prefs.team?.id;
+  const rows = g.rows.slice(0, limit);
+  const head = lg.kind === 'f1' ? '<th>#</th><th class="t">' + (/Constru/.test(ptGroup(g.name)) ? 'Equipe' : 'Piloto') + '</th><th>Pts</th>'
+    : lg.kind === 'us' ? '<th>#</th><th class="t">Time</th><th>V</th><th>D</th><th>%</th>'
+    : '<th>#</th><th class="t">Time</th><th>P</th><th>J</th><th>SG</th>';
+  const cell = r => `<span class="team">${(r.logo || r.flag) ? `<img src="${esc(r.logo || r.flag)}" alt="" loading="lazy" width="20" height="20" onerror="this.style.visibility='hidden'">` : ''}<span>${esc(r.name)}</span></span>`;
+  const row = (r, i) => `<tr class="${r.id && r.id === CFG.teamId && lg.kind === 'soccer' ? 'me' : r.id && r.id === fav && lg.kind === 'soccer' ? 'fav' : ''}"><td class="pos">${r.rank || i + 1}</td><td class="t">${cell(r)}</td>${
+    lg.kind === 'f1' ? `<td class="pts">${esc(r.PTS)}</td>` : lg.kind === 'us' ? `<td>${esc(r.V)}</td><td>${esc(r.D)}</td><td class="pts">${esc(r.PCT)}</td>`
+    : `<td class="pts">${esc(r.P)}</td><td>${esc(r.J)}</td><td>${esc(r.SG)}</td>`}</tr>`;
+  return `<table class="std mini"><thead><tr>${head}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table>`;
+}
+function worldCard(lg, d, act){
+  const gs = d.groups;
+  // F1: pilotos na frente; demais: no máximo 2 grupos abertos, o resto em "ver mais"
+  const open = lg.kind === 'f1' ? gs.slice(0, 1) : gs.length > 2 ? gs.slice(0, 1) : gs;
+  const rest = gs.filter(g => !open.includes(g));
+  const lim = open.length > 1 ? 8 : 10;
+  const when = act?.when ? `Próximos jogos: ${fmtDate(act.when, { weekday: 'short', day: '2-digit', month: 'short' })}`
+    : act?.last ? `Última rodada: ${fmtDate(act.last, { day: '2-digit', month: 'short' })}` : '';
+  const full = open.some(g => g.rows.length > lim) || rest.length;
+  return `<article class="wcard" data-lg="${esc(lg.id)}">
+    <header><h3>${esc(lg.name)}</h3>${when ? `<p>${esc(lg.kind === 'f1' && act?.when ? when.replace('jogos', 'corrida') : when)}</p>` : ''}</header>
+    ${open.map(g => (open.length > 1 || gs.length > 1 ? `<p class="wgroup">${esc(ptGroup(g.name))}</p>` : '') + worldTable(lg, g, lim)).join('')}
+    ${full ? `<details><summary>Ver tabela completa</summary>${gs.map(g => (gs.length > 1 ? `<p class="wgroup">${esc(ptGroup(g.name))}</p>` : '') + worldTable(lg, g, 99)).join('')}</details>` : ''}
+  </article>`;
+}
+let worldGen = 0;
+async function renderWorld(force){
+  const box = $('#mundo'); if (!box) return;
+  const gen = ++worldGen;
+  box.innerHTML = `<div class="sec-head"><h2>Outros campeonatos</h2><span class="meta">Em andamento · deslize para o lado · Dados: ESPN</span>
+      <span class="w-nav"><button type="button" class="r-btn" data-wscroll="-1" aria-label="Anterior">‹</button><button type="button" class="r-btn" data-wscroll="1" aria-label="Próximo">›</button></span></div>
+    <div class="world" id="worldRow" tabindex="0" aria-label="Tabelas de outros campeonatos">${CFG.world.map(lg => `<article class="wcard wait" data-slot="${esc(lg.id)}"><header><h3>${esc(lg.name)}</h3></header><div class="loading sm">Carregando…</div></article>`).join('')}</div>`;
+  const row = box.querySelector('#worldRow');
+  // 4 de cada vez, para não disparar 30 pedidos juntos
+  const list = [...CFG.world]; let shown = 0;
+  const worker = async () => {
+    for (let lg; (lg = list.shift());) {
+      const slot = row.querySelector(`[data-slot="${CSS.escape(lg.id)}"]`);
+      try {
+        const act = await leagueActive(lg, force);
+        if (gen !== worldGen) return;
+        if (!act.ok) { slot?.remove(); continue; }
+        const d = await leagueTable(lg, force);
+        if (gen !== worldGen) return;
+        if (!d.groups.length) { slot?.remove(); continue; }
+        if (slot) { slot.outerHTML = worldCard(lg, d, act); shown++; }
+      } catch { slot?.remove(); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (gen === worldGen && !shown && $('#worldRow')) $('#worldRow').outerHTML = '<p class="empty">Nenhum outro campeonato com rodada nestes dias.</p>';
+}
+
+/* ---------- configurações ---------- */
+let serieA = null;
+async function openCfg(){
+  const dlg = $('#cfg'), box = $('#cfgBody');
+  dlg.hidden = false; document.body.classList.add('noscroll');
+  const theme = window.KZTheme?.get() || 'auto', team = prefs.team;
+  const radio = (v, label) => `<label class="seg-o"><input type="radio" name="theme" value="${v}" ${theme === v ? 'checked' : ''}><span>${label}</span></label>`;
+  const srcList = CFG.topics.map(t => {
+    const fs = (t.subs ? t.subs.flatMap(s => s.feeds || []) : t.feeds || []).map(f => f.name);
+    const qs = (t.subs ? t.subs.flatMap(s => s.queries || []) : t.queries || []).length;
+    return `<li><b>${esc(t.name)}:</b> ${esc([...new Set(fs)].join(', ') || '—')}${qs ? ' + Google Notícias' : ''}</li>`;
+  }).join('');
+  box.innerHTML = `
+    <section class="cfg-sec"><h3>Aparência</h3>
+      <div class="seg" role="radiogroup" aria-label="Tema">${radio('auto', 'Automático')}${radio('light', 'Claro')}${radio('dark', 'Escuro')}</div>
+      <p class="muted">Automático acompanha o modo claro/escuro do aparelho.</p></section>
+    <section class="cfg-sec"><h3>Time do coração</h3>
+      <label class="sel"><span class="sr">Time da Série A</span><select id="cfgTeam"><option value="">Só o Corinthians (padrão)</option>
+        ${team ? `<option value="${esc(team.id)}" selected>${esc(team.name)}</option>` : ''}</select></label>
+      <p class="muted" id="cfgTeamNote">O Corinthians continua em destaque. O time escolhido ganha uma seção própria em Esportes, aparece na capa e fica marcado nas tabelas.</p></section>
+    <section class="cfg-sec"><h3>Notícias antigas</h3>
+      <label class="switch"><input type="checkbox" id="cfgOnly24" ${prefs.only24 ? 'checked' : ''}><span>Esconder notícias com mais de 24 horas</span></label>
+      <p class="muted">Desligado, aparecem as notícias dos últimos dias. As matérias baixadas nunca são escondidas.</p></section>
+    <section class="cfg-sec"><h3>Notificações</h3>
+      <p class="muted">Avisos de notícias importantes e do resultado do Timão.</p>
+      <button class="btn" type="button" id="cfgNotif">Configurar notificações</button></section>
+    <section class="cfg-sec"><details><summary>Fontes de cada editoria</summary><ul class="cfg-src">${srcList}</ul>
+      <p class="muted">As buscas do Google Notícias (incluindo Migalhas e CNN Esportes) só funcionam com o app publicado na Vercel.</p></details></section>`;
+  $('#cfgClose').focus();
+  box.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => {
+    store.set('theme', r.value); window.KZTheme?.apply(r.value);
+  }));
+  $('#cfgOnly24').addEventListener('change', e => {
+    store.set('only24', e.target.checked);
+    toast(e.target.checked ? 'Mostrando só as últimas 24 horas' : 'Mostrando também as notícias mais antigas');
+    go();
+  });
+  $('#cfgNotif').addEventListener('click', () => { closeCfg(); openNotif(); });
+  // lista de times: a tabela atual da Série A (vale para a próxima temporada sem mexer no código)
+  const sel = $('#cfgTeam');
+  try {
+    serieA ??= (await loadStandings(CFG.competitions.find(c => c.id === 'bra.1') || CFG.competitions[0]))[0].rows
+      .map(r => ({ id: r.id, name: r.name, logo: r.logo })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    sel.innerHTML = '<option value="">Só o Corinthians (padrão)</option>' + serieA.filter(t => t.id !== CFG.teamId)
+      .map(t => `<option value="${esc(t.id)}" ${t.id === prefs.team?.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  } catch { $('#cfgTeamNote').textContent = 'Não foi possível carregar a lista de times agora. Tente de novo com internet.'; }
+  sel.addEventListener('change', () => {
+    const t = serieA?.find(x => x.id === sel.value);
+    store.set('team', t || null);
+    try { localStorage.removeItem('kz:news:esp-time'); } catch {}
+    applyTeam();
+    toast(t ? `${t.name} adicionado em Esportes` : 'Time do coração removido');
+    go();
+  });
+}
+function closeCfg(){ $('#cfg').hidden = true; document.body.classList.remove('noscroll'); $('#cfgBtn').focus({ preventScroll: true }); }
 
 /* ---------- fogos: vitória do Corinthians ---------- */
 let lastVictoryCheck = 0;
@@ -710,7 +926,10 @@ function renderSetup(box, cfg){
   });
 }
 function closeNotif(){ $('#notif').hidden = true; document.body.classList.remove('noscroll'); }
-$('#notifBtn').addEventListener('click', openNotif);
+$('#cfgBtn').addEventListener('click', openCfg);
+$('#cfgClose').addEventListener('click', closeCfg);
+$('#cfg').addEventListener('click', e => { if (e.target.id === 'cfg') closeCfg(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#notif').hidden) closeNotif(); else if (!$('#cfg').hidden) closeCfg(); } });
 $('#notifClose').addEventListener('click', closeNotif);
 $('#notif').addEventListener('click', e => { if (e.target.id === 'notif') closeNotif(); });
 
@@ -781,6 +1000,8 @@ main.addEventListener('click', e => {
   }
   const rt = e.target.closest('[data-retry]');
   if (rt) { go(true); return; }
+  const ws = e.target.closest('[data-wscroll]');
+  if (ws) { const r = $('#worldRow'); if (r) r.scrollBy({ left: +ws.dataset.wscroll * Math.max(280, r.clientWidth * .8), behavior: 'smooth' }); return; }
   const cp = e.target.closest('[data-comp]');
   if (cp) { activeComp = cp.dataset.comp; store.set('comp', activeComp); renderTables(); }
   const rr = e.target.closest('[data-retry="tabelas"]'); if (rr) renderTables(true);

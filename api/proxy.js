@@ -15,7 +15,8 @@ const ALLOW = new Set([
   'jornalgrandebahia.com.br', 'www.canalrural.com.br', 'sigivilares.com.br', 'aloalosalomao.com.br',
   'jornal.usp.br', 'revistacult.uol.com.br', 'www.papelpop.com',
   'www.poder360.com.br', 'agenciabrasil.ebc.com.br', 'www.camara.leg.br', 'www12.senado.leg.br',
-  'tecnoblog.net', 'rss.tecmundo.com.br', 'www.tecmundo.com.br', 'canaltech.com.br'
+  'tecnoblog.net', 'rss.tecmundo.com.br', 'www.tecmundo.com.br', 'canaltech.com.br',
+  'www.cnnbrasil.com.br', 'feeds.folha.uol.com.br', 'www.espn.com.br', 'www.migalhas.com.br'
 ]);
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';

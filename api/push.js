@@ -18,7 +18,7 @@ const MAX_AGE_MIN = 120;         // só notícias das últimas 2 horas
 // Fontes vigiadas por editoria (as mesmas do app)
 const SOURCES = {
   juridico: ['https://www.conjur.com.br/feed/', 'https://www.jota.info/feed'],
-  politica: ['https://www.poder360.com.br/feed/', 'https://agenciabrasil.ebc.com.br/rss/politica/feed.xml'],
+  politica: ['https://www.poder360.com.br/feed/', 'https://agenciabrasil.ebc.com.br/rss/politica/feed.xml', 'https://feeds.folha.uol.com.br/poder/rss091.xml'],
   esportes: ['https://ge.globo.com/rss/ge/futebol/times/corinthians/'],
   locais: ['https://sigivilares.com.br/feed/', 'https://aloalosalomao.com.br/feed/'],
   tecnologia: ['https://tecnoblog.net/feed/'],
@@ -100,7 +100,11 @@ function parseFeed(xml){
 async function fetchText(url){
   const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (Kazetta notificações)' } });
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.text();
+  // Folha usa ISO-8859-1: respeita o charset do cabeçalho ou do XML
+  const buf = await r.arrayBuffer();
+  const head = new TextDecoder('latin1').decode(buf.slice(0, 300));
+  const cs = (r.headers.get('content-type') || '').match(/charset=([\w-]+)/i)?.[1] || head.match(/encoding=["']([\w-]+)/i)?.[1] || 'utf-8';
+  try { return new TextDecoder(cs).decode(buf); } catch { return new TextDecoder().decode(buf); }
 }
 function score(topic, title){
   let s = 0;
