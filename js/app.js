@@ -1059,6 +1059,20 @@ $('#rShare').addEventListener('click', async () => {
 });
 idb.prune(new Set(saved.map(s => s.link)));
 
+/* ---------- tela de abertura: só no app instalado, uma vez por sessão ---------- */
+{
+  const sp = $('#splash');
+  let first = false;
+  try { first = (matchMedia('(display-mode: standalone)').matches || navigator.standalone) && !sessionStorage.getItem('kz:splash'); sessionStorage.setItem('kz:splash', '1'); } catch {}
+  if (first && sp) {
+    sp.hidden = false;
+    const t0 = Date.now();
+    const hide = () => { if (sp.classList.contains('out')) return; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, Math.max(0, 900 - (Date.now() - t0))); };
+    new MutationObserver((_, ob) => { if (main.querySelector('.story, .note')) { ob.disconnect(); hide(); } }).observe(main, { childList: true, subtree: true });
+    setTimeout(hide, 2500);
+  } else sp?.remove();
+}
+
 /* ---------- início ---------- */
 $('#hoje').textContent = 'Barreiras, ' + new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 go();

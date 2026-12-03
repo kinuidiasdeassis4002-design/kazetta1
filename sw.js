@@ -4,8 +4,8 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '1.9.0';
-const NOTES = 'Nova aba Cultura, cotação do dólar na capa, fogos quando o Timão vence e notificações de notícias importantes (ative no sino).';
+const VERSION = '2.0.0';
+const NOTES = 'Novo visual com o logo da raposa: cabeçalho, ícone do app, tela de abertura e detalhes em vermelho da marca.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar
@@ -14,6 +14,7 @@ const OFFLINE_CACHE = 'kazetta-offline'; // fotos das matérias baixadas (o app 
 const SHELL = [
   './', './index.html', './css/styles.css', './js/config.js', './js/game.js', './js/fx.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
+  './icons/brand-mark.webp', './icons/brand-mark-dark.webp', './icons/brand-head.webp', './icons/brand-head-dark.webp', './icons/favicon-32.png', './icons/favicon-64.png',
   './js/vendor/purify.min.js', './js/vendor/readability.js'
 ];
 

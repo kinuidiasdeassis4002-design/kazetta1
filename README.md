@@ -69,7 +69,7 @@ Para conferir o que seria enviado agora, sem enviar nada, abra o endereço do ag
 | `js/app.js` | Lógica: busca, cache, capa, editorias, tabelas, baixadas, leitor, instalação |
 | `js/game.js` | Caça-palavras da capa (novo jogo a cada 12 horas; temas e palavras editáveis no topo do arquivo) |
 | `sw.js` | Service worker: offline e cache |
-| `manifest.webmanifest` + `icons/` | Dados de instalação do app |
+| `manifest.webmanifest` + `icons/` | Dados de instalação do app, ícones e o logo da raposa (`brand-mark` = completo, `brand-head` = só a cabeça; versões `-dark` para o modo escuro) |
 | `api/proxy.js` | Proxy de feeds, páginas e links do Google Notícias (só roda na Vercel) |
 | `api/push.js` + `package.json` | Servidor de notificações: inscrições, escolha das notícias importantes e envio (só na Vercel) |
 | `js/fx.js` | Fogos de artifício da vitória do Timão |

@@ -13,6 +13,9 @@ TYPE   : Times New Roman em tudo — título, manchetes, texto e interface.
   --display:var(--serif);
   --sans:var(--serif);
   --max:1480px;
+  /* cores do logo: vermelho da raposa e o degradê do pelo */
+  --brand:#d40a0a;--brand-deep:#8a0000;
+  --fur:linear-gradient(90deg,#7a0000,#c20000 30%,#ff1f1f 55%,#c20000 78%,#7a0000);
 }
 @media (min-width:1760px){:root{--max:1760px}}
 @media (prefers-color-scheme:dark){
@@ -30,7 +33,7 @@ button{font:inherit}
 [hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--ink);color:var(--bg);padding:8px 12px;z-index:9}
-:focus-visible{outline:3px solid #e4572e;outline-offset:2px}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 
 /* Cabeçalho */
 .masthead{max-width:var(--max);margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) max(3vw,16px) 6px;text-align:center}
@@ -351,3 +354,54 @@ body.noscroll{overflow:hidden}
   .lead h2{font-size:30px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+
+/* ---------- Marca: logo da raposa ---------- */
+.logo a{display:inline-flex;align-items:center;gap:.1em}
+.logo picture{display:contents}
+.logo .brand-mark{height:1.12em;width:auto;margin-top:-.06em}
+.sections{border-top:0;padding-top:3px}
+.sections::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:var(--fur)}
+.sections a[data-r="capa"][aria-current=page]{border-bottom-color:var(--brand)}
+.tagline{display:flex;justify-content:center;align-items:center;gap:10px}
+.tagline::before,.tagline::after{content:'';width:clamp(20px,6vw,60px);height:1px;background:var(--rule)}
+/* pena-caneta do logo antes dos títulos de seção, na cor da editoria */
+.sec-head h2{display:flex;align-items:center;gap:8px}
+.sec-head h2::before{content:'';flex:none;width:.78em;height:.78em;background:var(--c,var(--brand));
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1.5 19 9l-4.6 11L12 22.5 9.6 20 5 9z M12 7.4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z M11.55 10.6h.9v9h-.9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1.5 19 9l-4.6 11L12 22.5 9.6 20 5 9z M12 7.4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z M11.55 10.6h.9v9h-.9z'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-35deg)}
+.lead .kicker{display:inline-block;padding-bottom:2px;border-bottom:2px solid var(--brand)}
+/* carregando: cabeça da raposa pulsando */
+.loading::before{content:'';display:block;width:56px;height:38px;margin:0 auto 12px;background:url(../icons/brand-head.webp) center/contain no-repeat;animation:sniff 1.4s ease-in-out infinite}
+@keyframes sniff{50%{transform:translateX(6px);opacity:.55}}
+@media (prefers-color-scheme:dark){.loading::before{background-image:url(../icons/brand-head-dark.webp)}}
+.empty-dl::before{content:'';display:block;width:84px;height:58px;margin:0 auto 10px;background:url(../icons/brand-head.webp) center/contain no-repeat;opacity:.9}
+@media (prefers-color-scheme:dark){.empty-dl::before{background-image:url(../icons/brand-head-dark.webp)}}
+/* assinatura no rodapé e cabeça da raposa no leitor */
+.foot{border-top:0;position:relative}
+.foot::before{content:'';position:absolute;left:max(3vw,16px);right:max(3vw,16px);top:0;height:3px;background:var(--fur)}
+.sig{display:flex;align-items:center;gap:8px;margin:14px 0 4px;font:700 22px var(--display);color:var(--ink)}
+.sig img{height:26px;width:auto}
+.r-bar{position:sticky}
+.r-brand{position:absolute;left:50%;top:calc(6px + env(safe-area-inset-top));height:44px;display:flex;align-items:center;transform:translateX(-50%);pointer-events:none}
+.r-brand img{height:26px;width:auto}
+.r-head .kicker{display:inline-block;border-bottom:2px solid var(--brand);padding-bottom:2px}
+.r-body blockquote{border-left-color:var(--brand)}
+.btn.install{background:var(--brand);border-color:var(--brand);color:#fff}
+.save[aria-pressed=true]{background:var(--brand)}
+.r-btn#rSave[aria-pressed=true]{background:var(--brand);border-color:var(--brand)}
+.src .off{color:var(--brand)}
+.dl-btn .count{background:var(--brand)}
+.gm-c.found{background:var(--brand)}
+.gm-c.found.sel{background:#e8504a}
+.gm-words li.ok{text-decoration-color:var(--brand)}
+/* tela de abertura (app instalado, uma vez por sessão) */
+.splash{position:fixed;inset:0;z-index:50;background:#fff;display:grid;place-content:center;justify-items:center;gap:6px;transition:opacity .45s ease}
+.splash img{width:min(46vw,200px);height:auto;animation:rise .7s ease-out both}
+.splash p{margin:6px 0 0;font:700 clamp(44px,11vw,64px)/1 var(--display);color:#111;letter-spacing:-.02em;animation:rise .7s .12s ease-out both}
+.splash span{width:64px;height:3px;background:var(--fur);margin-top:12px;animation:grow .9s .25s ease-out both}
+.splash.out{opacity:0;pointer-events:none}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes grow{from{width:0}}
+@media (prefers-color-scheme:dark){.splash{background:#0e0e0e}.splash p{color:#efede8}}
+@media (max-width:600px){.r-brand{display:none}.tagline::before,.tagline::after{display:none}.tagline{flex-wrap:wrap}}
+@media (prefers-reduced-motion:reduce){.loading::before,.splash img,.splash p,.splash span{animation:none}}

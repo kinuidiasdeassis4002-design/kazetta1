@@ -8,7 +8,8 @@
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,6 +17,7 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+  <div class="splash" id="splash" hidden aria-hidden="true"><picture><source srcset="icons/brand-mark-dark.webp" media="(prefers-color-scheme: dark)"><img src="icons/brand-mark.webp" alt=""></picture><p>Kazetta</p><span></span></div>
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 
   <header class="masthead">
@@ -23,7 +25,7 @@
       <span id="hoje">Barreiras, Bahia</span>
       <span class="status" id="status" aria-live="polite"></span>
     </div>
-    <h1 class="logo"><a href="#capa" aria-label="Kazetta, ir para a capa">Kazetta</a></h1>
+    <h1 class="logo"><a href="#capa" aria-label="Kazetta, ir para a capa"><picture><source srcset="icons/brand-mark-dark.webp" media="(prefers-color-scheme: dark)"><img class="brand-mark" src="icons/brand-mark.webp" alt="" width="367" height="360"></picture><span>Kazetta</span></a></h1>
     <p class="tagline">Jurídico · Política · Esportes · Notícias Locais · Cultura · Tecnologia</p>
   </header>
 
@@ -56,6 +58,7 @@
 
   <div class="reader" id="reader" role="dialog" aria-modal="true" aria-labelledby="rTitle" hidden>
     <div class="r-bar">
+      <span class="r-brand" aria-hidden="true"><picture><source srcset="icons/brand-head-dark.webp" media="(prefers-color-scheme: dark)"><img src="icons/brand-head.webp" alt="" width="235" height="160"></picture></span>
       <button class="r-btn" id="rClose" type="button" aria-label="Voltar">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Voltar</span>
@@ -108,6 +111,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <footer class="foot">
+    <p class="sig"><picture><source srcset="icons/brand-head-dark.webp" media="(prefers-color-scheme: dark)"><img src="icons/brand-head.webp" alt="" width="235" height="160"></picture><span>Kazetta</span></p>
     <p class="foot-ver"><span id="ver">Kazetta</span> · <button type="button" class="linkbtn" id="checkUpd">Verificar atualizações</button></p>
     <p><strong>Kazetta</strong> é um leitor pessoal: reúne matérias dos feeds dos veículos e do Google Notícias, e dados esportivos da ESPN. Os textos pertencem aos veículos de origem, sempre indicados em cada matéria.</p>
   </footer>
