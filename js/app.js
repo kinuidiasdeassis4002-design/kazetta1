@@ -56,8 +56,13 @@ const probeProxy = () => probe ??= (async () => {
 
 const gnews = q => `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' ' + CFG.recency)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
 
+// Texto puro: decodifica entidades, tira qualquer tag e limita o tamanho (títulos de RSS às vezes trazem HTML)
+const plain = (t, max = 400) => unent(String(t || '').replace(/<[^>]*>/g, ' ')).replace(/<[^>]*>/g, ' ').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+// Só links http(s): um "javascript:" vindo de um feed nunca vira link clicável
+const safeLink = u => { try { const x = new URL(String(u || '').trim()); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
+const safeItems = items => items.map(i => ({ ...i, title: plain(i.title), source: plain(i.source, 60), link: safeLink(i.link) })).filter(i => i.title && i.link);
 function splitTitle(title, source){
-  let t = unent(title).trim(), s = unent(source);
+  let t = plain(title), s = plain(source);
   const i = t.lastIndexOf(' - ');
   if (i > 20) { if (!s) s = t.slice(i + 3); t = t.slice(0, i); }
   return { title: t, source: s.trim() };
@@ -110,7 +115,7 @@ function decodeFeed(buf, ct){
 }
 async function fetchFeed(src){
   const url = src.url || src, name = src.name || '';
-  let items = await rawFeed(url);
+  let items = safeItems(await rawFeed(url));
   if (src.path) items = items.filter(i => { try { return new URL(i.link).pathname.includes(src.path); } catch { return false; } });
   return name ? items.map(i => ({ ...i, source: /news\.google\./.test(url) ? i.source : name })) : items;
 }
@@ -199,7 +204,8 @@ function applyTeam(){
   const esp = CFG.topics.find(t => t.id === 'esportes'); if (!esp) return;
   esp.subs = esp.subs.filter(s => s.id !== 'esp-time');
   const ts = teamSub(); if (ts) esp.subs.splice(1, 0, ts);
-  ALL_TOPICS = CFG.topics.flatMap(t => t.subs ? [t, ...t.subs.map(s => ({ ...s, parent: t.id, kicker: t.kicker }))] : [t]);
+  ALL_TOPICS = [...CFG.topics, ...(CFG.pools || []).map(p => ({ ...p, hidden: true }))]
+    .flatMap(t => t.subs ? [t, ...t.subs.map(s => ({ ...s, parent: t.id, kicker: t.kicker }))] : [t]);
 }
 let ALL_TOPICS = [];
 applyTeam();
@@ -305,7 +311,12 @@ async function downloadItem(it){
     const imgs = [...new Set([image, ...imgsIn(html)].filter(isImg))].slice(0, 6);
     try {
       const c = await caches.open(OFFLINE_CACHE);
-      await Promise.all(imgs.map(u => fetch(u, { mode: 'no-cors', referrerPolicy: 'no-referrer' }).then(r => c.put(u, r)).catch(() => {})));
+      // pelo proxy a cópia fica "legível" (serve também para o cartão de compartilhamento offline); sem proxy, cópia opaca
+      const viaP = await probeProxy();
+      await Promise.all(imgs.map(async u => {
+        if (viaP) { try { const r = await fetch('api/proxy?mode=image&url=' + encodeURIComponent(u)); if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) return c.put(u, r); } catch {} }
+        return fetch(u, { mode: 'no-cors', referrerPolicy: 'no-referrer' }).then(r => c.put(u, r)).catch(() => {});
+      }));
     } catch {}
     saved = [{ ...it, title, image, imgs, savedAt: Date.now() }, ...saved.filter(x => x.link !== it.link)].slice(0, 300);
     store.set('saved', saved); syncDlCount();
@@ -350,7 +361,7 @@ function storyHTML(it, topic, variant = 'row', withDek = false){
     <div class="txt">
       <h3><a href="${esc(it.link)}">${esc(it.title)}</a></h3>
       ${dek ? `<p class="dek">${esc(dek)}</p>` : ''}
-      <div class="src">${it.sub ? `<span class="tag">${esc(it.sub)}</span>` : ''}${it.source ? `<b>${esc(it.source)}</b><span>·</span>` : ''}<time datetime="${new Date(it.date).toISOString()}">${fmtAgo(it.date)}</time>${s ? '<span class="off">· disponível offline</span>' : ''}</div>
+      <div class="src">${it.sub || it.area ? `<span class="tag">${esc(it.sub || it.area)}</span>` : ''}${it.source ? `<b>${esc(it.source)}</b><span>·</span>` : ''}<time datetime="${new Date(it.date).toISOString()}">${fmtAgo(it.date)}</time>${s ? '<span class="off">· disponível offline</span>' : ''}</div>
     </div>
     <button class="save" type="button" data-save="${esc(it.link)}" aria-pressed="${s}" aria-label="${lbl}" title="${lbl}">${DL_ICON}</button>
   </article>`;
@@ -484,16 +495,95 @@ async function renderSports(topic, force){
   if (location.hash === '#tabelas') $('#tabelas')?.scrollIntoView();
 }
 
+/* ---------- subáreas das editorias (filtros no topo da página) ---------- */
+// Siglas em maiúsculas (STF, PEC, IA, LEM…) são comparadas respeitando maiúsculas; o resto, não.
+const areaCache = new Map();
+function compileAreas(topic){
+  if (!topic.areas) return null;
+  if (areaCache.has(topic.id)) return areaCache.get(topic.id);
+  const list = topic.areas.map(a => {
+    const parts = a.re.split('|'), ac = [], ci = [];
+    for (const p of parts) (/^(\\b)?[A-Z0-9][A-Z0-9\-\[\]{},.*]*(\\b)?$/.test(p) && /[A-Z]{2}/.test(p) ? ac : ci).push(p);
+    const mk = (arr, fl) => { try { return arr.length ? new RegExp(arr.join('|'), fl) : null; } catch { return null; } };
+    return { name: a.name, ac: mk(ac, ''), ci: mk(ci, 'i') };
+  });
+  areaCache.set(topic.id, list);
+  return list;
+}
+const areasOf = (topic, it) => (compileAreas(topic) || []).filter(a => (a.ac && a.ac.test(it.title)) || (a.ci && a.ci.test(it.title))).map(a => a.name);
+const areaSel = {};
+
+/* ---------- indicadores econômicos (página Economia) ---------- */
+const BCB = n => `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${n}/dados/ultimos/10?formato=json`;
+const brDate = s => { const [d, m, y] = s.split('/'); return new Date(+y, +m - 1, +d); };
+async function loadIndicators(force){
+  const c = store.get('ind', null);
+  if (!force && c && Date.now() - c.ts < 5 * 60000) return c;
+  const out = { ts: Date.now(), ...(c || {}) };
+  const jobs = [
+    fetch(RATES_URL, { cache: 'no-store', signal: timeout(10000) }).then(r => r.json()).then(d => { if (d.USDBRL) { out.rates = d; out.ratesAt = Date.now(); store.set('rates', d); } }),
+    // Selic: a série 432 traz datas futuras (meta vigente até a próxima reunião); fica o valor de hoje
+    fetch(BCB(432), { signal: timeout(10000) }).then(r => r.json()).then(a => { const v = a.filter(x => brDate(x.data) <= new Date()).pop() || a[0]; if (v) { out.selic = { v: +v.valor, at: Date.now() }; } }),
+    fetch(BCB(13522), { signal: timeout(10000) }).then(r => r.json()).then(a => { const v = a[a.length - 1]; if (v) out.ipca = { v: +v.valor, ref: v.data, at: Date.now() }; }),
+    // Ibovespa: Yahoo Finanças, só pelo proxy da Vercel (o Yahoo não aceita chamadas diretas do navegador)
+    probeProxy().then(ok => ok ? fetch('api/proxy?url=' + encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?range=1d&interval=1d'), { signal: timeout(10000) })
+      .then(r => r.ok ? r.json() : null).then(j => { const m = j?.chart?.result?.[0]?.meta; if (m?.regularMarketPrice) out.ibov = { v: m.regularMarketPrice, prev: m.chartPreviousClose || m.previousClose, t: (m.regularMarketTime || 0) * 1000, at: Date.now() }; }) : null)
+  ];
+  await Promise.allSettled(jobs);
+  out.ts = Date.now();
+  store.set('ind', out);
+  return out;
+}
+function indicatorsHTML(d){
+  const n = (v, dg = 2) => (+v).toLocaleString('pt-BR', { minimumFractionDigits: dg, maximumFractionDigits: dg });
+  const hm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const old = t => !t || Date.now() - t > 30 * 60000;   // mais de 30 min: não é "agora"
+  const chg = p => `<span class="rate-p ${+p > 0 ? 'up' : +p < 0 ? 'down' : ''}">${+p > 0 ? '▲' : +p < 0 ? '▼' : '■'} ${n(Math.abs(+p))}%</span>`;
+  const tile = (name, val, extra, note, stale) => `<div class="ind${stale ? ' stale' : ''}"><span class="ind-n">${name}</span><strong class="ind-v">${val}</strong>${extra || ''}<span class="ind-t">${note}</span></div>`;
+  const u = d.rates?.USDBRL, e = d.rates?.EURBRL;
+  const rt = u?.create_date ? Date.parse(u.create_date.replace(' ', 'T') + '-03:00') : d.ratesAt;
+  const tiles = [
+    u ? tile('Dólar comercial', 'R$ ' + n(u.bid, 4), chg(u.pctChange), `AwesomeAPI · ${old(d.ratesAt) ? 'salvo às ' : ''}${hm(rt)}`, old(d.ratesAt)) : '',
+    e ? tile('Euro', 'R$ ' + n(e.bid, 4), chg(e.pctChange), `AwesomeAPI · ${old(d.ratesAt) ? 'salvo às ' : ''}${hm(rt)}`, old(d.ratesAt)) : '',
+    d.ibov ? tile('Ibovespa', n(d.ibov.v, 0) + ' pts', d.ibov.prev ? chg((d.ibov.v / d.ibov.prev - 1) * 100) : '', `Yahoo Finanças · pregão de ${new Date(d.ibov.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (com atraso)`, old(d.ibov.at))
+           : tile('Ibovespa', '—', '', 'Disponível com o app publicado na Vercel', true),
+    d.selic ? tile('Selic (meta)', n(d.selic.v) + '% a.a.', '', 'Banco Central · taxa vigente', false) : '',
+    d.ipca ? tile('IPCA 12 meses', n(d.ipca.v) + '%', '', `Banco Central · referência ${brDate(d.ipca.ref).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}`, false) : ''
+  ].join('');
+  return tiles ? `<div class="inds">${tiles}</div><p class="ind-foot">${navigator.onLine ? '' : 'Sem internet: valores salvos, não são cotações atuais. '}Cotações de câmbio e bolsa mudam ao longo do dia; Selic e IPCA são os últimos dados oficiais divulgados.</p>` : '';
+}
+async function paintIndicators(force){
+  const box = $('#inds'); if (!box) return;
+  const c = store.get('ind', null);
+  if (c) box.innerHTML = indicatorsHTML(c);
+  try { const d = await loadIndicators(force); if ($('#inds')) $('#inds').innerHTML = indicatorsHTML(d); }
+  catch { if (!c) box.remove(); }
+}
+setInterval(() => { if (document.visibilityState === 'visible' && route === 'economia') paintIndicators(true); }, 120000);
+
 async function renderTopic(topic, force){
-  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div><div class="loading">Buscando notícias…</div>`;
+  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div>${topic.indicators ? '<section class="ind-box" id="inds" aria-label="Indicadores econômicos"></section>' : ''}<div class="loading">Buscando notícias…</div>`;
+  if (topic.indicators) paintIndicators(force);
   let d;
   try { d = await loadSection(topic, force); }
-  catch (e) { if (route === topic.id) main.innerHTML = main.firstElementChild.outerHTML + errorNote(e.message, topic.id); return; }
+  catch (e) { if (route === topic.id) { $('.loading')?.remove(); main.insertAdjacentHTML('beforeend', errorNote(e.message, topic.id)); } return; }
   if (route !== topic.id) return;
-  const items = filterQ(d.items);
+  paintTopic(topic, d);
+}
+function paintTopic(topic, d){
+  const all = filterQ(d.items).map(i => ({ ...i, areas: areasOf(topic, i) }));
+  // filtros: só subáreas com notícia
+  const counts = {}; for (const i of all) for (const a of i.areas) counts[a] = (counts[a] || 0) + 1;
+  const chips = (topic.areas || []).filter(a => counts[a.name]);
+  let sel = areaSel[topic.id]; if (sel && !counts[sel]) sel = areaSel[topic.id] = '';
+  const items = (sel ? all.filter(i => i.areas.includes(sel)) : all).map(i => ({ ...i, area: sel || i.areas[0] || '' }));
+  const indBox = $('#inds')?.outerHTML || '';
   main.innerHTML = `
     <div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2>
       <span class="meta">${esc(topic.kicker)} · ${items.length} notícias${d.stale ? ' · versão salva' : ''}</span></div>
+    ${indBox}
+    ${chips.length > 1 ? `<div class="chips areas" role="group" aria-label="Assuntos de ${esc(topic.name)}">
+      <button type="button" data-area="" aria-pressed="${!sel}">Tudo</button>${chips.map(a => `<button type="button" data-area="${esc(a.name)}" aria-pressed="${sel === a.name}">${esc(a.name)} <small>${counts[a.name]}</small></button>`).join('')}</div>` : ''}
     ${items.length ? (() => {
         // abre com a notícia mais recente que tem foto; o resto em cartões
         const li = Math.max(0, items.findIndex(i => i.image && Date.now() - i.date < 24 * 3600e3));
@@ -502,6 +592,7 @@ async function renderTopic(topic, force){
           <div class="topic-side">${rest.slice(0, 4).map(i => storyHTML(i, topic, 'row')).join('')}</div></div>
           <div class="cards">${rest.slice(4).map(i => storyHTML(i, topic, 'card')).join('')}</div>`;
       })() : `<p class="empty">${$('#q').value.trim() ? 'Nenhuma manchete corresponde à busca.' : emptyMsg()}</p>`}`;
+  paintTopic.last = { topic, d };
   setStatus(d.ts);
 }
 
@@ -751,6 +842,132 @@ async function renderWorld(force){
   if (gen === worldGen && !shown && $('#worldRow')) $('#worldRow').outerHTML = '<p class="empty">Nenhum outro campeonato com rodada nestes dias.</p>';
 }
 
+/* ---------- Edição do Dia ---------- */
+const EDC = CFG.edition || {};
+const ED_CACHE = 'kazetta-edicao';
+let edPending = null;
+// junta as notícias de todas as editorias (e das fontes ocultas) já coletadas pelo app
+async function edPools(force){
+  const secs = [...CFG.topics, ...(CFG.pools || [])];
+  const rs = await Promise.allSettled(secs.map(t => t.subs ? loadSection(t, force) : loadTopic(t, force)));
+  const pools = {}; let ok = 0;
+  secs.forEach((t, i) => {
+    if (rs[i].status !== 'fulfilled') { pools[t.id] = []; return; }
+    ok++;
+    pools[t.id] = rs[i].value.items.map(it => ({ ...it, topic: it.topic || t.id }));
+  });
+  if (!ok) throw new Error(rs.find(r => r.status === 'rejected')?.reason?.message || 'Sem notícias');
+  return pools;
+}
+async function buildEdition(force){
+  const pools = await edPools(force);
+  const sel = window.KZEdition.build(pools, { windowHours: EDC.windowHours || 24, credibility: EDC.credibility, topicWeight: EDC.topicWeight });
+  if (!sel.lead) return null;
+  // resumos: do texto do feed (memória ou IndexedDB), calculados agora para a edição abrir sem internet
+  const dek = async (it, n) => { const h = bodies.get(it.link) || (await idb.get(it.link))?.html || ''; return excerpt(h, n, it.title); };
+  sel.lead.dek = await dek(sel.lead, 300);
+  for (const h of sel.highlights) h.dek = await dek(h, 140);
+  const ed = { v: 1, day: window.KZEdition.dayKey(), builtAt: Date.now(), ...sel };
+  // fotos da edição guardadas no aparelho (substitui as da edição anterior)
+  try {
+    const imgs = [sel.lead, ...sel.highlights, ...sel.regional, ...sel.sports].map(i => i.image).filter(isImg).slice(0, 14);
+    await caches.delete(ED_CACHE); const c = await caches.open(ED_CACHE);
+    Promise.all(imgs.map(u => fetch(u, { mode: 'no-cors', referrerPolicy: 'no-referrer' }).then(r => c.put(u, r)).catch(() => {})));
+  } catch {}
+  return ed;
+}
+const edDate = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); };
+function edItem(it){ return { ...it, topic: it.topic || it.section }; }
+function paintEdition(ed, note = ''){
+  const T = id => topicById(id) || CFG.topics.find(t => t.id === id) || { name: '', color: 'var(--ink)' };
+  const sec = it => { const t = T(it.section); return t; };
+  const lead = edItem(ed.lead), lt = sec(lead);
+  itemIndex.set(lead.link, lead);
+  const when = d => fmtDate(d, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const old = ed.day !== window.KZEdition.dayKey();
+  const q = window.KZEdition.quoteFor(ed.day);
+  const list = items => items.map(i => storyHTML(edItem(i), T(i.topic || i.section), 'row')).join('');
+  const block = (title, color, items, emptyTxt, href) => `<section class="ed-col" style="--c:${color}"><h3 class="ed-h">${esc(title)}${href ? ` <a class="more" href="#${href}">→</a>` : ''}</h3>
+    ${items.length ? list(items) : `<p class="empty ed-none">${esc(emptyTxt)}</p>`}</section>`;
+  main.dataset.ed = ed.builtAt;
+  main.innerHTML = `
+  <article class="edicao" aria-label="Edição do Dia">
+    <header class="ed-head">
+      <p class="ed-name">Edição do Dia</p>
+      <h2 class="ed-date">${esc(edDate(ed.day))}</h2>
+      <p class="ed-meta">Montada às ${esc(new Date(ed.builtAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))} · notícias das últimas ${EDC.windowHours || 24} horas · ${ed.total} assuntos avaliados
+        · <button type="button" class="linkbtn" id="edRebuild">Montar de novo</button></p>
+      ${old ? `<p class="note ed-old">Esta é a edição de ${esc(edDate(ed.day))}. ${navigator.onLine ? 'A de hoje está sendo montada…' : 'Sem internet para montar a de hoje.'}</p>` : ''}
+      ${note ? `<p class="note ed-old">${esc(note)}</p>` : ''}
+    </header>
+    <div class="ed-new" id="edNew" hidden role="status"><span>Há notícias novas para a Edição do Dia.</span> <button type="button" class="btn" id="edShowNew">Ver edição atualizada</button></div>
+
+    <section class="ed-lead" style="--c:${lt.color}">
+      ${lead.image ? `<a class="ed-pic" href="${esc(lead.link)}" data-open="${esc(lead.link)}" tabindex="-1" aria-hidden="true"><img src="${esc(lead.image)}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.ed-pic').remove()"></a>` : ''}
+      <div class="ed-lead-txt">
+        <p class="kicker" style="--c:${lt.color}">${esc(lt.name || 'Manchete')}</p>
+        <h2 class="ed-title"><a href="${esc(lead.link)}">${esc(lead.title)}</a></h2>
+        ${lead.dek ? `<p class="dek">${esc(lead.dek)}</p>` : ''}
+        <p class="src"><b>${esc(lead.source || hostName(lead.link))}</b><span>·</span><time datetime="${new Date(lead.date).toISOString()}">${esc(when(lead.date))}</time>${lead.sources > 1 ? `<span>·</span><span>noticiado por ${lead.sources} veículos</span>` : ''}</p>
+        <p class="ed-actions"><a class="btn" href="${esc(lead.link)}" data-open="${esc(lead.link)}">Ler a matéria completa</a>
+          <button type="button" class="btn" data-share="${esc(lead.link)}">${SHARE_ICON}<span>Compartilhar</span></button></p>
+      </div>
+    </section>
+
+    ${ed.highlights.length ? `<section class="ed-hl" aria-label="Destaques do dia"><h3 class="ed-h ed-h-main">Destaques do dia</h3>
+      <div class="ed-hl-grid">${ed.highlights.map(h => { const t = T(h.topic || h.section); const it = edItem(h);
+        return `<div class="ed-hl-item" style="--c:${t.color}"><p class="kicker" style="--c:${t.color}">${esc(t.name)}</p>${storyHTML(it, t, 'card', !!h.dek)}</div>`; }).join('')}</div></section>` : ''}
+
+    <section class="ed-pan" aria-label="Panorama nacional"><h3 class="ed-h ed-h-main">Panorama nacional</h3>
+      <div class="ed-cols">${ed.panorama.map(p => block(p.name, T(p.id).color || '#444', p.items, `Sem destaques de ${p.name.toLowerCase()} nesta edição.`, CFG.topics.some(t => t.id === p.id) ? p.id : '')).join('')}</div></section>
+
+    <div class="ed-cols two">
+      ${block('Barreiras e Oeste da Bahia', T('locais').color, ed.regional, 'Sem notícias da região nas últimas horas.', 'locais')}
+      ${block('Esportes', T('esportes').color, ed.sports, 'Sem destaques esportivos nesta edição.', 'esportes')}
+    </div>
+
+    <aside class="ed-quote"><blockquote><p>${esc(q.text)}</p><footer>${esc(q.by)}</footer></blockquote></aside>
+    <p class="ed-foot">A seleção é automática, feita no seu aparelho a partir das fontes do Kazetta: atualidade, assunto, credibilidade do veículo e diversidade. Cada notícia leva ao veículo que a publicou.</p>
+  </article>`;
+  setStatus(ed.builtAt);
+}
+let edGen = 0;
+async function renderEdition(force){
+  const gen = ++edGen;
+  const cached = store.get('edicao', null);
+  const today = window.KZEdition.dayKey();
+  const fresh = cached && cached.day === today && Date.now() - cached.builtAt < (EDC.refreshMinutes || 120) * 60000;
+  if (cached?.lead) { if (String(main.dataset.ed) !== String(cached.builtAt) || !$('.edicao')) paintEdition(cached); }
+  else {
+    main.innerHTML = '<div class="loading">Montando a Edição do Dia…</div>';
+    // primeira vez: monta já com as notícias guardadas no aparelho (se houver) enquanto busca as novas
+    const pools = {};
+    for (const t of [...CFG.topics, ...(CFG.pools || [])]) pools[t.id] = (t.subs ? t.subs.flatMap(s => (cachedNews(s.id)?.items || []).map(i => ({ ...i, topic: s.id, sub: s.name }))) : (cachedNews(t.id)?.items || []).map(i => ({ ...i, topic: t.id })));
+    const quick = window.KZEdition.build(pools, { windowHours: EDC.windowHours || 24, credibility: EDC.credibility, topicWeight: EDC.topicWeight });
+    if (quick.lead && quick.highlights.length >= 3) paintEdition({ v: 1, day: today, builtAt: Date.now(), ...quick }, 'Prévia com as notícias já guardadas; a edição completa está sendo montada.');
+  }
+  if (fresh && !force) return;
+  if (!navigator.onLine && cached) return;
+  try {
+    const ed = await buildEdition(force);
+    if (gen !== edGen) return;
+    if (!ed) { if (!cached) main.innerHTML = '<p class="empty">Ainda não há notícias suficientes das últimas 24 horas para montar a Edição do Dia.</p>'; return; }
+    const sameDay = cached?.day === ed.day;
+    if (cached && sameDay && !window.KZEdition.changed(cached, ed)) {
+      // nada importante mudou: mantém a edição na tela, só renova a data de montagem
+      store.set('edicao', { ...cached, builtAt: ed.builtAt, total: ed.total }); return;
+    }
+    store.set('edicao', ed);
+    if (route !== 'edicao') return;
+    // o leitor está no meio da edição: não troca a página, só avisa
+    if (cached && sameDay && !force && window.scrollY > 300) { edPending = ed; $('#edNew') && ($('#edNew').hidden = false); return; }
+    paintEdition(ed);
+  } catch (e) {
+    if (gen !== edGen) return;
+    if (!cached) main.innerHTML = errorNote(e.message, 'edicao');
+  }
+}
+
 /* ---------- configurações ---------- */
 let serieA = null;
 async function openCfg(){
@@ -929,7 +1146,7 @@ function closeNotif(){ $('#notif').hidden = true; document.body.classList.remove
 $('#cfgBtn').addEventListener('click', openCfg);
 $('#cfgClose').addEventListener('click', closeCfg);
 $('#cfg').addEventListener('click', e => { if (e.target.id === 'cfg') closeCfg(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#notif').hidden) closeNotif(); else if (!$('#cfg').hidden) closeCfg(); } });
+
 $('#notifClose').addEventListener('click', closeNotif);
 $('#notif').addEventListener('click', e => { if (e.target.id === 'notif') closeNotif(); });
 
@@ -946,7 +1163,7 @@ navigator.serviceWorker?.addEventListener('message', e => {
 });
 
 /* ---------- roteamento ---------- */
-const ROUTES = [{ id: 'capa', name: 'Capa' }, ...CFG.topics];
+const ROUTES = [{ id: 'capa', name: 'Capa' }, { id: 'edicao', name: 'Edição do Dia', color: 'var(--brand)' }, ...CFG.topics];
 const HIDDEN = { salvos: 'Baixadas', baixadas: 'Baixadas' };
 // endereços antigos continuam funcionando
 const OLD = { direito: 'juridico', oeste: 'locais', corinthians: 'esportes', motocross: 'esportes', tabelas: 'esportes' };
@@ -965,9 +1182,11 @@ function go(force = false){
     a.toggleAttribute('aria-current', on); if (on) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
   });
   const t = CFG.topics.find(x => x.id === route);
-  document.title = route === 'capa' ? 'Kazetta' : `${(t?.name || HIDDEN[route])} · Kazetta`;
+  document.title = route === 'capa' ? 'Kazetta' : `${(t?.name || HIDDEN[route] || ROUTES.find(r => r.id === route)?.name)} · Kazetta`;
   syncDlCount();
+  if (route !== 'edicao') delete main.dataset.ed;
   if (route === 'capa') return renderFront(force);
+  if (route === 'edicao') return renderEdition(force);
   if (route === 'salvos') return renderSaved();
   if (t.subs) return renderSports(t, force);
   return renderTopic(t, force);
@@ -987,7 +1206,7 @@ window.addEventListener('hashchange', () => {
   go(); main.focus({ preventScroll: true }); window.scrollTo({ top: 0 });
 });
 main.addEventListener('click', e => {
-  const art = e.target.closest('.story h3 a, .lead h2 a, a.pic');
+  const art = e.target.closest('.story h3 a, .lead h2 a, .ed-title a, a.pic');
   if (art && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     const it = itemIndex.get(art.getAttribute('href'));
     if (it) { e.preventDefault(); openReader(it); return; }
@@ -1000,8 +1219,16 @@ main.addEventListener('click', e => {
   }
   const rt = e.target.closest('[data-retry]');
   if (rt) { go(true); return; }
+  const shb = e.target.closest('[data-share]');
+  if (shb) { const it = itemIndex.get(shb.dataset.share); if (it) openShare(it); return; }
+  const op = e.target.closest('[data-open]');
+  if (op && !e.ctrlKey && !e.metaKey) { const it = itemIndex.get(op.dataset.open); if (it) { e.preventDefault(); openReader(it); return; } }
+  if (e.target.closest('#edRebuild')) { renderEdition(true); return; }
+  if (e.target.closest('#edShowNew') && edPending) { const ed = edPending; edPending = null; paintEdition(ed); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const ws = e.target.closest('[data-wscroll]');
   if (ws) { const r = $('#worldRow'); if (r) r.scrollBy({ left: +ws.dataset.wscroll * Math.max(280, r.clientWidth * .8), behavior: 'smooth' }); return; }
+  const ar = e.target.closest('[data-area]');
+  if (ar && paintTopic.last && paintTopic.last.topic.id === route) { areaSel[route] = ar.dataset.area; paintTopic(paintTopic.last.topic, paintTopic.last.d); $('.chips.areas')?.scrollIntoView({ block: 'nearest' }); return; }
   const cp = e.target.closest('[data-comp]');
   if (cp) { activeComp = cp.dataset.comp; store.set('comp', activeComp); renderTables(); }
   const rr = e.target.closest('[data-retry="tabelas"]'); if (rr) renderTables(true);
@@ -1264,20 +1491,121 @@ function syncReaderSave(){
   $('#rSave span').textContent = b ? 'Baixando…' : s ? 'Baixada' : 'Baixar';
   $('#rSave').setAttribute('aria-label', s ? 'Remover das baixadas' : 'Baixar para ler offline');
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#notif').hidden) closeNotif(); else closeReader(); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('#share').hidden) closeShare(); else if (!$('#notif').hidden) closeNotif(); else if (!$('#cfg').hidden) closeCfg(); else closeReader();
+});
 $('#rClose').addEventListener('click', closeReader);
 $('#rSave').addEventListener('click', () => {
   if (!readerItem) return;
   downloadItem(readerItem);
 });
-$('#rShare').addEventListener('click', async () => {
-  if (!readerItem) return;
+/* ---------- compartilhamento: link, WhatsApp, sistema e cartão com a marca do Kazetta ---------- */
+const SHARE_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M5 12v7h14v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+let shareItem = null, shareBlob = null, shareUrl = '', shareGen = 0;
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+const brandImgs = {};
+async function brand(name){ return brandImgs[name] ??= loadImg(`icons/${name}.webp`).catch(() => null); }
+// Foto da matéria legível pelo canvas: 1) cópia baixada; 2) proxy da Vercel; 3) direto, se o site permitir (CORS)
+async function sharePhoto(url){
+  if (!isImg(url)) return null;
+  const toImg = async blob => { try { return await createImageBitmap(blob); } catch { const u = URL.createObjectURL(blob); try { return await loadImg(u); } finally { setTimeout(() => URL.revokeObjectURL(u), 5000); } } };
+  try { for (const name of [OFFLINE_CACHE, ED_CACHE]) { const hit = await (await caches.open(name)).match(url); if (hit && hit.type !== 'opaque' && hit.ok) return await toImg(await hit.blob()); } } catch {}
+  if (await probeProxy()) {
+    try { const r = await fetch('api/proxy?mode=image&url=' + encodeURIComponent(url), { signal: timeout(12000) }); if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) return await toImg(await r.blob()); } catch {}
+  }
+  try { const r = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer', signal: timeout(8000) }); if (r.ok) return await toImg(await r.blob()); } catch {}
+  return null;
+}
+async function originalUrl(it){
+  let u = resolved.get(it.link) || it.link;
+  if (/news\.google\./.test(u) && await probeProxy()) {
+    try { const r = await fetch('api/proxy?mode=resolve&url=' + encodeURIComponent(u), { signal: timeout(10000) }); const j = r.ok ? await r.json() : {}; if (j.url) { resolved.set(it.link, j.url); u = j.url; } } catch {}
+  }
+  return u;
+}
+const shareText = (it, url) => `${it.title}\n(${it.source || hostName(url)})\n${url}`;
+async function openShare(it){
+  shareItem = it; shareBlob = null;
+  const dlg = $('#share'); dlg.hidden = false; document.body.classList.add('noscroll');
+  const fmt = store.get('shareFmt', 'feed'), sty = store.get('shareStyle', 'classico');
+  const chip = (k, v, name, cur) => `<button type="button" data-${k}="${v}" aria-pressed="${v === cur}">${esc(name)}</button>`;
+  $('#shareBody').innerHTML = `
+    <p class="sh-title">${esc(it.title)}</p>
+    <p class="muted sh-src">${esc(it.source || hostName(it.link))}</p>
+    <div class="sh-row">
+      <button type="button" class="btn" id="shNative">${SHARE_ICON}<span>Compartilhar link</span></button>
+      <a class="btn" id="shWa" target="_blank" rel="noopener">WhatsApp</a>
+      <button type="button" class="btn" id="shCopy">Copiar link</button>
+    </div>
+    <h3 class="sh-h">Imagem com a marca do Kazetta</h3>
+    <div class="chips" role="group" aria-label="Formato">${Object.entries(KZShare.FORMATS).map(([k, f]) => chip('fmt', k, f.name, fmt)).join('')}</div>
+    <div class="chips" role="group" aria-label="Modelo">${Object.entries(KZShare.STYLES).map(([k, n]) => chip('sty', k, n, sty)).join('')}</div>
+    <div class="sh-prev"><div class="loading sm">Gerando a imagem…</div></div>
+    <p class="muted sh-note" id="shNote"></p>
+    <div class="sh-row">
+      <button type="button" class="btn install" id="shImg" disabled>${SHARE_ICON}<span>Compartilhar imagem</span></button>
+      <button type="button" class="btn" id="shSave" disabled>Salvar imagem</button>
+    </div>
+    <p class="muted">O cartão mostra o veículo que publicou a matéria. Ao compartilhar, envie junto o link da fonte original.</p>`;
+  $('#shareClose').focus({ preventScroll: true });
+  shareUrl = it.link;
+  $('#shWa').href = 'https://wa.me/?text=' + encodeURIComponent(shareText(it, shareUrl));
+  originalUrl(it).then(u => { if (shareItem !== it) return; shareUrl = u; $('#shWa').href = 'https://wa.me/?text=' + encodeURIComponent(shareText(it, u)); });
+  renderCard();
+}
+async function renderCard(){
+  const it = shareItem; if (!it) return;
+  const gen = ++shareGen;
+  const fmt = store.get('shareFmt', 'feed'), sty = store.get('shareStyle', 'classico');
+  const box = $('#shareBody .sh-prev'); box.innerHTML = '<div class="loading sm">Gerando a imagem…</div>';
+  $('#shImg').disabled = $('#shSave').disabled = true;
+  const [photo, logo, logoDark] = await Promise.all([sharePhoto(it.image), brand('brand-mark'), brand('brand-mark-dark')]);
+  if (gen !== shareGen || shareItem !== it) return;
+  const t = topicById(it.topic);
+  const sec = t?.parent ? CFG.topics.find(x => x.id === t.parent) : t;
+  const cv = document.createElement('canvas');
   try {
-    const url = resolved.get(readerItem.link) || readerItem.link;
-    if (navigator.share) await navigator.share({ title: readerItem.title, url });
-    else { await navigator.clipboard.writeText(url); toast('Link copiado'); }
-  } catch {}
+    KZShare.draw(cv, { title: it.title, source: it.source || hostName(it.link), date: it.date, section: sec?.name || '', color: /^#/.test(sec?.color || '') ? sec.color : '' },
+      { format: fmt, style: sty, photo, logo, logoDark, host: location.host });
+    shareBlob = await KZShare.toBlob(cv);
+  } catch (e) { box.innerHTML = `<p class="note">Não foi possível gerar a imagem: ${esc(e.message)}</p>`; return; }
+  if (gen !== shareGen) return;
+  const url = URL.createObjectURL(shareBlob);
+  box.innerHTML = `<img src="${url}" alt="Prévia do cartão: ${esc(it.title)}" class="fmt-${fmt}">`;
+  $('#shNote').textContent = photo ? '' : it.image ? 'A foto desta matéria não pôde ser usada aqui (o site não permite ou você está sem internet), então o cartão saiu sem foto.' : '';
+  $('#shImg').disabled = $('#shSave').disabled = false;
+}
+function closeShare(){ $('#share').hidden = true; shareItem = null; if ($('#reader').hidden && $('#cfg').hidden) document.body.classList.remove('noscroll'); }
+const shareFile = () => new File([shareBlob], `kazetta-${(shareItem?.title || 'noticia').toLowerCase().normalize('NFD').replace(/[^\w]+/g, '-').slice(0, 40)}-${store.get('shareFmt', 'feed')}.jpg`, { type: 'image/jpeg' });
+$('#share').addEventListener('click', async e => {
+  if (e.target.id === 'share') return closeShare();
+  const f = e.target.closest('[data-fmt]'), s2 = e.target.closest('[data-sty]');
+  if (f || s2) {
+    if (f) store.set('shareFmt', f.dataset.fmt); else store.set('shareStyle', s2.dataset.sty);
+    (f || s2).parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === (f || s2)));
+    return renderCard();
+  }
+  const it = shareItem; if (!it) return;
+  if (e.target.closest('#shCopy')) {
+    try { await navigator.clipboard.writeText(shareUrl); toast('Link copiado'); }
+    catch { window.prompt('Copie o link:', shareUrl); }
+  } else if (e.target.closest('#shNative')) {
+    if (navigator.share) { try { await navigator.share({ title: it.title, text: `${it.title} (${it.source || hostName(shareUrl)})`, url: shareUrl }); } catch {} }
+    else { try { await navigator.clipboard.writeText(shareUrl); toast('Este navegador não tem compartilhamento nativo: link copiado'); } catch { window.prompt('Copie o link:', shareUrl); } }
+  } else if (e.target.closest('#shImg') && shareBlob) {
+    const file = shareFile();
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: it.title, text: shareText(it, shareUrl) }); } catch (err) { if (err?.name !== 'AbortError') toast('Não foi possível compartilhar'); }
+    } else { saveBlob(file); toast('Imagem salva. Envie-a junto com o link da matéria.'); }
+  } else if (e.target.closest('#shSave') && shareBlob) { saveBlob(shareFile()); }
 });
+function saveBlob(file){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$('#shareClose').addEventListener('click', closeShare);
+$('#rShare').addEventListener('click', () => { if (readerItem) openShare(readerItem); });
 idb.prune(new Set(saved.map(s => s.link)));
 
 /* ---------- tela de abertura: só no app instalado, uma vez por sessão ---------- */

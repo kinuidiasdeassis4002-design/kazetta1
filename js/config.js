@@ -14,9 +14,27 @@ window.KZ_CONFIG = {
     {
       id: 'juridico', name: 'Jurídico', color: '#8a1c2b',
       kicker: 'Tribunais, leis e advocacia',
-      feeds: [{ url: 'https://www.conjur.com.br/feed/', name: 'Conjur' }, { url: 'https://www.jota.info/feed', name: 'JOTA' }],
+      feeds: [{ url: 'https://www.conjur.com.br/feed/', name: 'Conjur' }, { url: 'https://www.jota.info/feed', name: 'JOTA' },
+        { url: 'https://res.stj.jus.br/hrestp-c-portalp/RSS.xml', name: 'STJ' }],
       // Migalhas não tem RSS público funcionando: entra pela busca do Google Notícias (só com o app na Vercel)
-      queries: ['STF OR STJ OR OAB OR jurisprudência OR "direito penal" OR "processo penal"', 'site:migalhas.com.br']
+      queries: ['STF OR STJ OR OAB OR jurisprudência OR "direito penal" OR "processo penal"', 'site:migalhas.com.br',
+        '"Ministério Público" OR "Defensoria Pública" OR "Tribunal de Justiça" decisão', '"concurso" (juiz OR promotor OR defensor OR procurador OR delegado OR OAB) edital'],
+      // subáreas: viram filtros no topo da página (só aparecem as que têm notícia)
+      areas: [
+        { name: 'STF', re: '\\bSTF\\b|Supremo' },
+        { name: 'STJ', re: '\\bSTJ\\b|Superior Tribunal de Justiça' },
+        { name: 'Tribunais estaduais', re: '\\bTJ[A-Z]{0,2}\\b|TJ-[A-Z]{2}|Tribunal de Justiça|\\bTRF|\\bTRT|\\bTRE' },
+        { name: 'Penal', re: 'penal|crime|prisão|preso|condena|absolv|homicíd|tráfico|júri|habeas|delação|denúncia' },
+        { name: 'Constitucional', re: 'constituc|\\bADI\\b|\\bADPF\\b|\\bADC\\b|repercussão geral|inconstitucional' },
+        { name: 'Civil', re: 'civil|contrato|consumidor|família|herança|divórcio|indeniza|danos morais|usucapião|guarda' },
+        { name: 'Trabalho', re: 'trabalh|\\bTST\\b|\\bCLT\\b|empregad|vínculo empregatício|rescisão' },
+        { name: 'Administrativo', re: 'administrativ|licitaç|improbidade|servidor público|\\bTCU\\b|concessão' },
+        { name: 'Ministério Público', re: 'Ministério Público|\\bMP[A-Z]{0,2}\\b|\\bMPF\\b|promotor|procurador' },
+        { name: 'Defensoria', re: 'Defensoria|defensor público' },
+        { name: 'Legislação', re: '\\blei\\b|projeto de lei|sanciona|\\bPL\\b|\\bPEC\\b|decreto|medida provisória|código' },
+        { name: 'Jurisprudência', re: 'jurisprudência|súmula|tese|precedente|tema repetitivo|recurso repetitivo' },
+        { name: 'Concursos', re: 'concurso|edital|aprovad|\\bOAB\\b.*exame|exame da ordem' }
+      ]
     },
     {
       id: 'politica', name: 'Política', color: '#6a3d9a',
@@ -27,9 +45,51 @@ window.KZ_CONFIG = {
         { url: 'https://www.camara.leg.br/noticias/rss/dinamico/POLITICA', name: 'Agência Câmara' },
         { url: 'https://www12.senado.leg.br/noticias/feed/todasnoticias/rss', name: 'Agência Senado' },
         { url: 'https://feeds.folha.uol.com.br/poder/rss091.xml', name: 'Folha' },
-        { url: 'https://www.cnnbrasil.com.br/feed/', name: 'CNN Brasil', path: '/politica/' }
+        { url: 'https://www.cnnbrasil.com.br/feed/', name: 'CNN Brasil', path: '/politica/' },
+        { url: 'https://feeds.folha.uol.com.br/mundo/rss091.xml', name: 'Folha' },
+        { url: 'https://agenciabrasil.ebc.com.br/rss/internacional/feed.xml', name: 'Agência Brasil' }
       ],
-      queries: ['política Brasil Congresso OR Planalto OR eleições']
+      queries: ['política Brasil Congresso OR Planalto OR eleições',
+        '"Assembleia Legislativa da Bahia" OR "governo da Bahia" OR "Alba" deputados estaduais',
+        '(Barreiras OR "Luís Eduardo Magalhães" OR "São Desidério") (prefeitura OR prefeito OR "câmara de vereadores" OR vereador)'],
+      areas: [
+        { name: 'Nacional', re: 'Congresso|Planalto|Lula|governo federal|Brasília|ministr|\\bPT\\b|\\bPL\\b|oposição|base aliada' },
+        { name: 'Internacional', re: 'EUA|Estados Unidos|Trump|China|Rússia|Ucrânia|Israel|Gaza|Argentina|Milei|Venezuela|Europa|ONU|OTAN|Irã|Paraguai|Uruguai|Chile|Colômbia|Alemanha|França|Reino Unido|Japão|Índia' },
+        { name: 'Bahia', re: 'Bahia|baiano|Jerônimo|Salvador|\\bAlba\\b|Assembleia Legislativa' },
+        { name: 'Municípios', re: 'prefeit|vereador|câmara municipal|câmara de vereadores|município' },
+        { name: 'Eleições', re: 'eleiç|eleitor|candidat|pesquisa|\\bTSE\\b|urna|campanha|2026|2028' },
+        { name: 'Executivo', re: 'presidente|governo|ministr|decreto|Planalto|governador|prefeito' },
+        { name: 'Legislativo', re: 'Câmara|Senado|deputad|senador|Congresso|\\bCPI\\b|\\bPEC\\b|projeto de lei|votaç' },
+        { name: 'Transparência', re: 'transparência|\\bTCU\\b|\\bCGU\\b|emenda|orçamento secreto|gastos|licitaç|corrupç|Portal da Transparência|prestação de contas' }
+      ]
+    },
+    {
+      id: 'economia', name: 'Economia', color: '#a0700a',
+      kicker: 'Mercado, juros, inflação, agro e Oeste baiano',
+      indicators: true,     // painel com dólar, euro, Ibovespa, Selic e IPCA no topo da página
+      feeds: [
+        { url: 'https://agenciabrasil.ebc.com.br/rss/economia/feed.xml', name: 'Agência Brasil' },
+        { url: 'https://g1.globo.com/rss/g1/economia/', name: 'g1' },
+        { url: 'https://g1.globo.com/rss/g1/economia/agronegocios/', name: 'g1 Agro' },
+        { url: 'https://feeds.folha.uol.com.br/mercado/rss091.xml', name: 'Folha' },
+        { url: 'https://www.infomoney.com.br/feed/', name: 'InfoMoney' },
+        { url: 'https://www.canalrural.com.br/feed/', name: 'Canal Rural' },
+        { url: 'https://www.cnnbrasil.com.br/feed/', name: 'CNN Brasil', path: '/economia/' }
+      ],
+      queries: ['Ibovespa OR Selic OR IPCA OR Copom OR "mercado financeiro"',
+        '("oeste baiano" OR "oeste da Bahia" OR Barreiras OR "Luís Eduardo Magalhães" OR Matopiba) (soja OR algodão OR milho OR agronegócio OR safra OR economia OR empregos OR investimento)'],
+      areas: [
+        { name: 'Oeste da Bahia', re: 'Barreiras|Luís Eduardo|\\bLEM\\b|oeste baiano|oeste da Bahia|São Desidério|Formosa do Rio Preto|Riachão das Neves|Matopiba|Aiba|Bahia Farm' },
+        { name: 'Agronegócio', re: 'agro|safra|soja|milho|algodão|café|boi|gado|pecuár|fertiliz|Conab|Embrapa|colheita|plantio|exporta' },
+        { name: 'Câmbio', re: 'dólar|euro|câmbio|real se|moeda' },
+        { name: 'Bolsa', re: 'Ibovespa|B3|bolsa|ações|\\bIPO\\b|dividend|Petrobras|ações da Vale|Itaú|investidor' },
+        { name: 'Juros e Selic', re: 'Selic|juros|Copom|Banco Central|\\bBC\\b|Galípolo|crédito' },
+        { name: 'Inflação', re: 'inflação|IPCA|IGP|preços|custo de vida|deflação' },
+        { name: 'Trabalho', re: 'emprego|desemprego|Caged|salário|trabalhador|vagas|renda' },
+        { name: 'Empreender', re: 'empreend|pequenas empresas|\\bMEI\\b|startup|Sebrae|negócio próprio|franquia' },
+        { name: 'Internacional', re: 'EUA|Estados Unidos|Fed\\b|China|Europa|global|mundial|tarifa|Trump|petróleo' },
+        { name: 'Brasil', re: 'PIB|governo|Haddad|Fazenda|arrecadação|fiscal|orçamento|imposto|reforma tributária|IBGE' }
+      ]
     },
     {
       id: 'esportes', name: 'Esportes', color: '#e4572e',
@@ -39,6 +99,11 @@ window.KZ_CONFIG = {
           id: 'esp-corinthians', name: 'Corinthians', color: 'var(--ink)',
           feeds: [{ url: 'https://ge.globo.com/rss/ge/futebol/times/corinthians/', name: 'ge' }, { url: 'https://www.meutimao.com.br/rss/', name: 'Meu Timão' }],
           queries: ['Corinthians']
+        },
+        {
+          id: 'esp-regional', name: 'Futebol baiano', color: '#1f6fb2',
+          feeds: [{ url: 'https://ge.globo.com/rss/ge/ba/', name: 'ge Bahia' }],
+          queries: ['"Campeonato Baiano" OR "futebol baiano" OR Juazeirense OR Jacuipense OR (Barreiras futebol)']
         },
         {
           id: 'esp-motocross', name: 'Motocross', color: '#e4572e',
@@ -68,7 +133,23 @@ window.KZ_CONFIG = {
       kicker: 'Barreiras, LEM e Oeste baiano',
       feeds: [{ url: 'https://sigivilares.com.br/feed/', name: 'Blog do Sigi Vilares' }, { url: 'https://aloalosalomao.com.br/feed/', name: 'Alô Alô Salomão' },
         { url: 'https://www.canalrural.com.br/tag/barreiras/feed/', name: 'Canal Rural' }, { url: 'https://jornalgrandebahia.com.br/tag/barreiras/feed/', name: 'Jornal Grande Bahia' }, { url: 'https://jornalgrandebahia.com.br/tag/oeste-da-bahia/feed/', name: 'Jornal Grande Bahia' }],
-      queries: ['Barreiras Bahia', '"Luís Eduardo Magalhães" OR "oeste baiano" OR "oeste da Bahia" OR "São Desidério" OR "Formosa do Rio Preto"']
+      queries: ['Barreiras Bahia', '"Luís Eduardo Magalhães" OR "oeste baiano" OR "oeste da Bahia" OR "São Desidério" OR "Formosa do Rio Preto"',
+        '"Riachão das Neves" OR "Formosa do Rio Preto" OR "Santa Rita de Cássia" OR "Correntina"'],
+      // filtros por cidade e por assunto
+      areas: [
+        { name: 'Barreiras', re: 'Barreiras' },
+        { name: 'LEM', re: 'Luís Eduardo|Luis Eduardo|\\bLEM\\b' },
+        { name: 'São Desidério', re: 'São Desidério' },
+        { name: 'Formosa do Rio Preto', re: 'Formosa do Rio Preto' },
+        { name: 'Riachão das Neves', re: 'Riachão das Neves' },
+        { name: 'Prefeituras', re: 'prefeit|câmara|vereador|secretari|gestão municipal' },
+        { name: 'Segurança', re: 'polícia|PM\\b|preso|prisão|homicíd|assalto|crime|delegacia|operação|apreens' },
+        { name: 'Infraestrutura', re: 'obra|rodovia|BR-|BA-|estrada|asfalto|ponte|pavimenta|energia|água|saneamento|aeroporto|ferrovia|Fiol' },
+        { name: 'Saúde', re: 'saúde|hospital|UPA|vacina|dengue|médic|SUS|posto' },
+        { name: 'Educação', re: 'escola|educação|universidade|UFOB|IFBA|Uneb|aluno|professor|matrícula|Enem' },
+        { name: 'Agro', re: 'agro|safra|soja|algodão|milho|produtor|Aiba|Bahia Farm|irrigação|colheita' },
+        { name: 'Eventos', re: 'festa|show|festival|feira|evento|São João|aniversário da cidade|exposição|vaquejada' }
+      ]
     },
     {
       id: 'cultura', name: 'Cultura', color: '#b0306a',
@@ -80,16 +161,60 @@ window.KZ_CONFIG = {
         { url: 'https://www.papelpop.com/feed/', name: 'PapelPop' },
         { url: 'https://feeds.folha.uol.com.br/ilustrada/rss091.xml', name: 'Folha' }
       ],
+      areas: [
+        { name: 'Cinema e séries', re: 'filme|cinema|série|estreia|Oscar|diretor|ator|atriz|streaming|Netflix|bilheteria' },
+        { name: 'Música', re: 'música|show|álbum|disco|cantor|cantora|banda|turnê|Grammy|single' },
+        { name: 'Livros', re: 'livro|literatura|escritor|escritora|romance|poesia|Flip|editora|Jabuti' },
+        { name: 'Arte e eventos', re: 'exposição|museu|arte|festival|teatro|dança|bienal|evento' },
+        { name: 'Regional', re: 'Barreiras|Luís Eduardo|oeste baiano|oeste da Bahia|Bahia|baiano|São Desidério' }
+      ],
       queries: ['cinema OR "estreia" OR festival OR exposição OR "show" cultura Brasil', '(Barreiras OR "oeste baiano" OR "Luís Eduardo Magalhães") (show OR festival OR cultura OR teatro OR exposição)']
     },
     {
       id: 'tecnologia', name: 'Tecnologia', color: '#1f4fe0',
       kicker: 'IA, gadgets e internet',
       feeds: [{ url: 'https://tecnoblog.net/feed/', name: 'Tecnoblog' }, { url: 'https://rss.tecmundo.com.br/feed', name: 'TecMundo' }, { url: 'https://canaltech.com.br/rss/', name: 'Canaltech' },
-        { url: 'https://feeds.folha.uol.com.br/tec/rss091.xml', name: 'Folha' }],
-      queries: ['"inteligência artificial" OR tecnologia']
+        { url: 'https://feeds.folha.uol.com.br/tec/rss091.xml', name: 'Folha' },
+        { url: 'https://feeds.folha.uol.com.br/ciencia/rss091.xml', name: 'Folha Ciência' },
+        { url: 'https://jornal.usp.br/editorias/ciencias/feed/', name: 'Jornal da USP' }],
+      queries: ['"inteligência artificial" OR tecnologia', '"segurança digital" OR golpe OR vazamento OR ciberataque OR hacker'],
+      areas: [
+        { name: 'Inteligência artificial', re: '\\bIA\\b|inteligência artificial|ChatGPT|OpenAI|Gemini|Claude|Anthropic|\\bLLM|chatbot|Copilot' },
+        { name: 'Ciência', re: 'ciência|cientista|pesquisa|estudo|espaço|NASA|astronom|biolog|físic|clima|universidade|vacina' },
+        { name: 'Segurança digital', re: 'golpe|hacker|vazamento|ciberataque|phishing|senha|segurança digital|malware|ransomware|fraude|privacidade' },
+        { name: 'Inovação', re: 'inovação|startup|lança|lançamento|novo|robô|chip|5G|carro elétrico|patente' },
+        { name: 'Celulares e apps', re: 'iPhone|Android|Samsung|Xiaomi|Motorola|celular|smartphone|WhatsApp|app\\b|aplicativo|Instagram' }
+      ]
     }
   ],
+
+  /* Fontes que não viram aba, só alimentam a Edição do Dia (Panorama nacional → Sociedade). */
+  pools: [
+    {
+      id: 'brasil', name: 'Brasil', color: '#444444', kicker: 'Sociedade e cotidiano',
+      feeds: [
+        { url: 'https://agenciabrasil.ebc.com.br/rss/geral/feed.xml', name: 'Agência Brasil' },
+        { url: 'https://feeds.folha.uol.com.br/cotidiano/rss091.xml', name: 'Folha' },
+        { url: 'https://www.cnnbrasil.com.br/feed/', name: 'CNN Brasil', path: '/nacional/' }
+      ],
+      queries: []
+    }
+  ],
+
+  /* Edição do Dia: peso de credibilidade de cada veículo (0 a 1) e de cada editoria na disputa pela manchete.
+     Veículo fora da lista vale 0,7. Ajuste aqui sem mexer no resto do código. */
+  edition: {
+    windowHours: 24,              // só entram notícias das últimas 24 h
+    refreshMinutes: 120,          // monta uma edição nova no máximo a cada 2 h
+    credibility: {
+      'Agência Brasil': 1, 'Folha': 1, 'Folha Ciência': 1, 'JOTA': 1, 'Conjur': 1, 'STJ': 1, 'Agência Senado': 0.95, 'Agência Câmara': 0.95,
+      'CNN Brasil': 0.95, 'CNN Esportes': 0.9, 'Poder360': 0.95, 'g1': 0.95, 'g1 Agro': 0.95, 'ge': 0.95, 'ge Bahia': 0.9, 'ESPN': 0.9,
+      'InfoMoney': 0.9, 'Canal Rural': 0.9, 'Migalhas': 0.95, 'Jornal da USP': 0.9, 'Tecnoblog': 0.85, 'TecMundo': 0.8, 'Canaltech': 0.8,
+      'Revista Cult': 0.85, 'Jornal Grande Bahia': 0.8, 'Blog do Sigi Vilares': 0.75, 'Alô Alô Salomão': 0.75, 'Meu Timão': 0.7,
+      'Motoo': 0.7, 'Moto Adventure': 0.7, 'Motocross Action': 0.75, 'PapelPop': 0.6
+    },
+    topicWeight: { politica: 1, economia: 1, juridico: 0.95, brasil: 0.95, locais: 0.9, esportes: 0.75, tecnologia: 0.7, cultura: 0.6 }
+  },
 
   // Corinthians na ESPN = id 874. Ligas no formato da API pública da ESPN.
   teamId: '874',

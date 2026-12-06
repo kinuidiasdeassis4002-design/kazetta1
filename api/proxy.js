@@ -3,6 +3,7 @@
    - feed (padrão): RSS/JSON das fontes da lista ALLOW
    - article:  página HTML de qualquer veículo, para o modo leitura (só aceita chamadas do próprio app)
    - resolve:  converte um link do Google Notícias no endereço real da matéria
+   - image:    foto de uma matéria (para o cartão de compartilhamento ser desenhado no aparelho; só imagens, até 6 MB)
 */
 export const config = { runtime: 'edge' };
 
@@ -16,11 +17,13 @@ const ALLOW = new Set([
   'jornal.usp.br', 'revistacult.uol.com.br', 'www.papelpop.com',
   'www.poder360.com.br', 'agenciabrasil.ebc.com.br', 'www.camara.leg.br', 'www12.senado.leg.br',
   'tecnoblog.net', 'rss.tecmundo.com.br', 'www.tecmundo.com.br', 'canaltech.com.br',
-  'www.cnnbrasil.com.br', 'feeds.folha.uol.com.br', 'www.espn.com.br', 'www.migalhas.com.br'
+  'www.cnnbrasil.com.br', 'feeds.folha.uol.com.br', 'www.espn.com.br', 'www.migalhas.com.br',
+  'g1.globo.com', 'www.infomoney.com.br', 'res.stj.jus.br', 'query1.finance.yahoo.com'
 ]);
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_IMG = 6 * 1024 * 1024;
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[)/i;
 
 const text = (msg, status) => new Response(msg, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -51,7 +54,7 @@ export default async function handler(req) {
       redirect: 'follow',
       headers: {
         'user-agent': UA,
-        'accept': mode === 'article' ? 'text/html,application/xhtml+xml' : 'application/rss+xml, application/xml, application/json, */*',
+        'accept': mode === 'article' ? 'text/html,application/xhtml+xml' : mode === 'image' ? 'image/avif,image/webp,image/jpeg,image/png,image/*' : 'application/rss+xml, application/xml, application/json, */*',
         'accept-language': 'pt-BR,pt;q=0.9'
       }
     });
@@ -59,16 +62,20 @@ export default async function handler(req) {
 
   const ct = upstream.headers.get('content-type') || '';
   if (mode === 'article' && !/html|xml/.test(ct)) return text('não é uma página', 415);
+  // image: só repassa imagens (nunca HTML/SVG, que poderiam conter scripts)
+  if (mode === 'image' && !/^image\/(jpeg|png|webp|gif|avif)/i.test(ct)) return text('não é uma imagem', 415);
+  const limit = mode === 'image' ? MAX_IMG : MAX_BYTES;
   const len = +upstream.headers.get('content-length') || 0;
-  if (len > MAX_BYTES) return text('página grande demais', 413);
+  if (len > limit) return text('arquivo grande demais', 413);
   const body = await upstream.arrayBuffer();
-  if (body.byteLength > MAX_BYTES) return text('página grande demais', 413);
+  if (body.byteLength > limit) return text('arquivo grande demais', 413);
 
   return new Response(body, {
     status: upstream.status,
     headers: {
       'content-type': ct || 'application/xml; charset=utf-8',
-      'cache-control': mode === 'article' ? 'public, s-maxage=3600' : 'public, s-maxage=600, stale-while-revalidate=1800',
+      'cache-control': mode === 'image' ? 'public, max-age=86400, s-maxage=86400' : mode === 'article' ? 'public, s-maxage=3600' : 'public, s-maxage=600, stale-while-revalidate=1800',
+      'x-content-type-options': 'nosniff',
       'x-final-url': upstream.url,
       'access-control-expose-headers': 'x-final-url'
     }

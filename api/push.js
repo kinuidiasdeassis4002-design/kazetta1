@@ -21,10 +21,11 @@ const SOURCES = {
   politica: ['https://www.poder360.com.br/feed/', 'https://agenciabrasil.ebc.com.br/rss/politica/feed.xml', 'https://feeds.folha.uol.com.br/poder/rss091.xml'],
   esportes: ['https://ge.globo.com/rss/ge/futebol/times/corinthians/'],
   locais: ['https://sigivilares.com.br/feed/', 'https://aloalosalomao.com.br/feed/'],
+  economia: ['https://agenciabrasil.ebc.com.br/rss/economia/feed.xml', 'https://g1.globo.com/rss/g1/economia/'],
   tecnologia: ['https://tecnoblog.net/feed/'],
   cultura: ['https://agenciabrasil.ebc.com.br/rss/cultura/feed.xml']
 };
-const NAMES = { juridico: 'Jurídico', politica: 'Política', esportes: 'Esportes', locais: 'Notícias Locais', tecnologia: 'Tecnologia', cultura: 'Cultura' };
+const NAMES = { juridico: 'Jurídico', politica: 'Política', economia: 'Economia', esportes: 'Esportes', locais: 'Notícias Locais', tecnologia: 'Tecnologia', cultura: 'Cultura' };
 
 // O que conta como "importante": palavras fortes em geral + palavras de cada editoria
 const URGENT = /\b(urgente|ao vivo|última hora|morre|morte de|tragédia|acidente grave|explosão|terremoto|incêndio|enchente|alerta)\b/i;
@@ -33,6 +34,7 @@ const STRONG = {
   politica: /\b(aprova|rejeita|sanciona|veta|cassad|impeachment|renuncia|prisão|preso|cpi|reforma|eleição|pesquisa eleitoral)\b/i,
   esportes: /\b(contrata|anuncia|demite|demitido|novo técnico|acerta|lesão|vende|venda|título|campeão|rebaixa)\b/i,
   locais: /\b(barreiras|luís eduardo|lem\b|são desidério|oeste baiano).*?\b(prefeit|acidente|chuva|obra|interdi|morre|polícia|operação|festa|show)/i,
+  economia: /\b(selic|copom|juros|inflação|ipca|pib|dólar dispara|dólar cai|recorde|desemprego|reforma tributária|imposto|safra recorde|oeste baiano)\b/i,
   tecnologia: /\b(lança|lançamento|vazamento|golpe|ataque hacker|apagão|fora do ar|instabilidade)\b/i,
   cultura: /\b(morre|prêmio|vence|indicad|lança|estreia|festival)\b/i
 };

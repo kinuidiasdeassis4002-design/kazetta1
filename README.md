@@ -75,6 +75,17 @@ Para conferir o que seria enviado agora, sem enviar nada, abra o endereço do ag
 | `js/fx.js` | Fogos de artifício da vitória do Timão |
 | `js/vendor/` | Readability (Mozilla) e DOMPurify, para o modo leitura |
 
+## Edição do Dia
+
+Aba logo depois da Capa. Monta, no próprio aparelho, uma primeira página com as notícias das últimas 24 horas: manchete (foto, resumo, fonte, data e hora), 5 destaques, Panorama nacional (Política, Justiça, Economia, Sociedade), Barreiras e Oeste da Bahia, Esportes e uma frase sobre liberdade de imprensa (só textos com autoria verificável: Constituição, DUDH, ou nota assinada pelo Kazetta).
+- **Critérios** (`js/edition.js`): atualidade, peso da editoria, credibilidade do veículo (`edition.credibility` em `js/config.js`), palavras de interesse público, foto, e um bônus pequeno e limitado quando outros veículos confirmam a notícia. Títulos parecidos viram uma notícia só; no máximo 2 destaques por editoria; entretenimento leve e conteúdo patrocinado ficam de fora.
+- **Estabilidade:** a edição é guardada no aparelho e só é remontada a cada 2 h (ou em "Montar de novo"). Se mudar enquanto você lê, aparece um aviso em vez de a página trocar sozinha.
+- **Sem internet:** abre a última edição salva, com as fotos guardadas.
+
+## Compartilhar
+
+No leitor (e na manchete da Edição do Dia), o botão Compartilhar oferece: link pelo sistema, WhatsApp, copiar link e **imagem com a marca do Kazetta** em 3 formatos (Stories 9:16, Feed 1:1, WhatsApp 4:5) e 3 modelos (Clássico, Moderno, Minimalista). A imagem é desenhada no aparelho; a foto entra inteira (nunca recortada) e o cartão sempre credita o veículo de origem. A foto da matéria só entra no cartão com o app na Vercel (proxy `mode=image`) ou se o site permitir; caso contrário o cartão sai sem foto, com aviso.
+
 ## Configurações (botão ⚙ Ajustes)
 
 - **Aparência:** Automático (segue o aparelho), Claro ou Escuro. Fica salvo em cada aparelho.
@@ -87,7 +98,9 @@ Para conferir o que seria enviado agora, sem enviar nada, abra o endereço do ag
 Em `js/config.js`:
 - **Adicionar um veículo:** inclua `{ url: 'https://site.com/feed/', name: 'Nome' }` em `feeds` da editoria. Sites WordPress quase sempre têm feed em `/feed/` (e por tag: `/tag/nome/feed/`). Se usar a Vercel, adicione o domínio também na lista `ALLOW` de `api/proxy.js`.
 - **Mudar uma busca:** edite `queries` (sintaxe do Google Notícias: `OR`, `"frase exata"`, `site:dominio.com`).
-- **Nova editoria:** copie um bloco de `topics` com outro `id`, nome e cor.
+- **Nova editoria:** copie um bloco de `topics` com outro `id`, nome e cor. A ordem do array é a ordem das abas.
+- **Filtros por assunto:** `areas` de cada editoria (`{ name, re }`). Siglas em maiúsculas (STF, PEC, IA) são comparadas respeitando maiúsculas.
+- **Fontes que não viram aba** (alimentam só a Edição do Dia): `pools`.
 - **Fonte com várias editorias num feed só** (ex.: CNN Brasil): use `path`, por exemplo `{ url: 'https://www.cnnbrasil.com.br/feed/', name: 'CNN Brasil', path: '/politica/' }`.
 - **Outros campeonatos (carrossel):** lista `world`. Só aparecem os que têm rodada entre 10 dias atrás e 14 dias à frente.
 - **Campeonatos:** lista `competitions` (códigos da ESPN). Para a próxima temporada não precisa mudar nada; a ESPN devolve a temporada atual.
