@@ -82,6 +82,10 @@ Aba logo depois da Capa. Monta, no próprio aparelho, uma primeira página com a
 - **Estabilidade:** a edição é guardada no aparelho e só é remontada a cada 2 h (ou em "Montar de novo"). Se mudar enquanto você lê, aparece um aviso em vez de a página trocar sozinha.
 - **Sem internet:** abre a última edição salva, com as fotos guardadas.
 
+## Almanaque
+
+Última aba, com visual de caderno especial (capa própria, ícones, índice que rola até cada seção) e as seções: **Nutrição** (em destaque, com o quadro "Como ler uma notícia de nutrição"), **Descobertas da vida**, **Oceanos e florestas**, **Arte** e **Fé e liberdade religiosa**. Feeds amplos de saúde e ciência usam `match` (só entram títulos do tema). Os quadros "Para entender" são orientações gerais escritas pelo Kazetta, não notícias.
+
 ## Compartilhar
 
 No leitor (e na manchete da Edição do Dia), o botão Compartilhar oferece: link pelo sistema, WhatsApp, copiar link e **imagem com a marca do Kazetta** em 3 formatos (Stories 9:16, Feed 1:1, WhatsApp 4:5) e 3 modelos (Clássico, Moderno, Minimalista). A imagem é desenhada no aparelho; a foto entra inteira (nunca recortada) e o cartão sempre credita o veículo de origem. A foto da matéria só entra no cartão com o app na Vercel (proxy `mode=image`) ou se o site permitir; caso contrário o cartão sai sem foto, com aviso.

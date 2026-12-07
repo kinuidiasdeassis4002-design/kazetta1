@@ -533,3 +533,46 @@ body.noscroll{overflow:hidden}
 .sh-prev img{max-width:100%;max-height:52dvh;width:auto;height:auto;box-shadow:0 6px 22px rgba(0,0,0,.18)}
 .sh-note:empty{display:none}
 .sh-row .btn span{display:inline!important}
+
+/* ---------- Almanaque: caderno especial (visual de revista, mesma tipografia do jornal) ---------- */
+.almanaque{--alm-paper:#f4efe4;--alm-ink:#2a2620}
+:root[data-theme=dark] .almanaque{--alm-paper:#1d1a15;--alm-ink:#efe8da}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .almanaque{--alm-paper:#1d1a15;--alm-ink:#efe8da}}
+.alm-cover{background:var(--alm-paper);color:var(--alm-ink);border-radius:14px;padding:clamp(20px,4vw,40px) clamp(16px,4vw,44px) 18px;text-align:center;
+  position:relative;overflow:hidden;margin-bottom:8px;animation:edIn .45s ease-out both}
+.alm-cover::after{content:'';position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--fur)}
+.alm-kick{margin:0;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#2f6b4f;font-weight:700}
+.alm-title{margin:4px 0 6px;font:italic 700 clamp(44px,9vw,92px)/.95 var(--display);letter-spacing:-.02em}
+.alm-sub{margin:0 auto 18px;max-width:620px;font:italic 18px/1.45 var(--serif);opacity:.85}
+.alm-index{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.alm-index a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px 4px 6px;border-radius:999px;background:var(--bg);color:var(--ink);
+  text-decoration:none;font-weight:700;font-size:15px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);transition:transform .15s,border-color .15s}
+.alm-index a:hover{transform:translateY(-1px);border-color:var(--c)}
+.alm-index small{font-weight:400;color:var(--muted)}
+.alm-meta{margin:14px 0 0;font-size:13px;opacity:.7}
+.alm-ico{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;flex:none;
+  background:color-mix(in srgb,var(--c) 14%,var(--bg));color:var(--c)}
+.alm-ico.sm{width:32px;height:32px}
+.alm-ico.sm svg{width:18px;height:18px}
+.alm-sec{padding:26px 0 8px;border-bottom:1px solid var(--rule);scroll-margin-top:70px}
+.alm-sec:last-child{border-bottom:0}
+.alm-head{display:flex;gap:14px;align-items:center;margin:0 0 14px}
+.alm-head h3{margin:0;font:italic 700 clamp(24px,3.4vw,32px)/1.1 var(--display);color:var(--c)}
+.alm-head p{margin:2px 0 0;color:var(--muted);font-size:15px}
+.alm-feat{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 7%,var(--bg)),var(--bg) 70%);border-radius:14px;padding:22px clamp(12px,2.5vw,26px) 10px;margin-top:18px;border-bottom:0}
+.alm-feat .alm-head h3{font-size:clamp(30px,4.6vw,44px)}
+.alm-feat-grid{display:grid;gap:20px}
+@media (min-width:900px){.alm-feat-grid{grid-template-columns:1.4fr 1fr;align-items:start}}
+.almanaque .pic{border-radius:10px}
+.almanaque .story h3{font-style:normal}
+.alm-lead .story.big h3{font-size:clamp(24px,3vw,34px)}
+.alm-lead .dek::first-letter{float:left;font:700 3.1em/.82 var(--display);margin:.06em .08em 0 0;color:var(--c)}
+.alm-cards .story.card{border-top-color:var(--c)}
+.alm-guide{background:var(--alm-paper);color:var(--alm-ink);border-left:4px solid var(--c);border-radius:0 10px 10px 0;padding:12px 16px 10px;margin:14px 0 10px}
+.alm-guide h4{margin:0 0 6px;font:700 17px var(--serif);color:var(--c)}
+.alm-guide ul{margin:0;padding-left:18px;font-size:15px;line-height:1.5}
+.alm-guide li{margin:4px 0}
+.alm-empty{margin:4px 0 12px}
+@media (prefers-reduced-motion:reduce){.alm-cover{animation:none}.alm-index a{transition:none}}
+:root[data-theme=dark] .alm-kick{color:#7fc49f}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .alm-kick{color:#7fc49f}}

@@ -117,6 +117,8 @@ async function fetchFeed(src){
   const url = src.url || src, name = src.name || '';
   let items = safeItems(await rawFeed(url));
   if (src.path) items = items.filter(i => { try { return new URL(i.link).pathname.includes(src.path); } catch { return false; } });
+  // match: só matérias cujo título trata do tema (feeds amplos de saúde/ciência)
+  if (src.match) { try { const re = new RegExp(src.match, 'i'); items = items.filter(i => re.test(i.title)); } catch {} }
   return name ? items.map(i => ({ ...i, source: /news\.google\./.test(url) ? i.source : name })) : items;
 }
 function viaRss2json(url){
@@ -248,6 +250,10 @@ function pickSports(d, n = 4){
   const take = (id, k) => { for (const i of (g[id] || [])) { if (out.length >= n || k <= 0) break; if (!out.includes(i)) { out.push(i); k--; } } };
   take('esp-corinthians', 2); take('esp-time', 1); take('esp-motocross', 1); take('esp-pesca', 1); take('esp-geral', n);
   take('esp-corinthians', n); take('esp-motocross', n);
+  // outras seções com subeditorias (Almanaque): uma de cada, na ordem, com a ordem de prioridade da config
+  const keys = Object.keys(g).filter(k => !k.startsWith('esp-'));
+  const prio = d.prio || keys;
+  for (let round = 0; out.length < n && round < 6; round++) for (const k of prio) { const i = (g[k] || []).filter(x => !out.includes(x))[0]; if (i && out.length < n) out.push(i); }
   return out;
 }
 
@@ -493,6 +499,81 @@ async function renderSports(topic, force){
   renderTables(force, $('#tablesBox'));
   renderWorld(force);
   if (location.hash === '#tabelas') $('#tabelas')?.scrollIntoView();
+}
+
+/* ---------- Almanaque: caderno de nutrição, ciência da vida, natureza, arte e fé ---------- */
+const ALM_ICONS = {
+  nutricao: '<path d="M12 7c-1.5-2.2-5.5-2.4-6.8.6C3.6 11.3 6 18.5 9.2 19.6c1.1.4 1.9-.3 2.8-.3s1.7.7 2.8.3C18 18.5 20.4 11.3 18.8 7.6 17.5 4.6 13.5 4.8 12 7Z"/><path d="M12 7c0-2 1-3.6 3-4.2"/>',
+  bio: '<path d="M7 3c0 6 10 6 10 12v6M17 3c0 6-10 6-10 12v6"/><path d="M8 6h8M8 18h8M9.5 9.5h5M9.5 14.5h5"/>',
+  natureza: '<path d="M12 3 7 10h3l-4 6h12l-4-6h3Z"/><path d="M12 16v3"/><path d="M2 21c2-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0"/>',
+  arte: '<path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-.8 2-1.8 0-1.4-1.2-1.6-1.2-2.8 0-1.1.9-1.9 2-1.9H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>',
+  fe: '<path d="M12 2.5v19M7 8h10"/>'
+};
+const almIcon = k => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ALM_ICONS[k] || ''}</svg>`;
+// Caixas "Para entender": orientações gerais e estáveis, escritas pelo Kazetta (não são notícias nem citações)
+const ALM_GUIDE = {
+  'alm-nutricao': { title: 'Como ler uma notícia de nutrição', items: [
+    '<b>Que tipo de estudo é?</b> Estudo observacional mostra associação, não prova causa. Ensaio clínico com sorteio dos grupos é evidência mais forte.',
+    '<b>Foi em pessoas?</b> Resultado em células ou animais ainda precisa ser confirmado em humanos.',
+    '<b>Quantas pessoas e por quanto tempo?</b> Amostras pequenas e estudos curtos dizem pouco.',
+    '<b>Quem pagou?</b> Veja se a pesquisa foi financiada por quem vende o produto.',
+    '<b>Um estudo não muda tudo.</b> Recomendações vêm do conjunto das pesquisas. Para mudar sua dieta, fale com um nutricionista ou médico.'
+  ]},
+  'alm-bio': { title: 'Para entender', items: [
+    '<b>Publicado ou pré-print?</b> Artigo publicado em revista científica passou pela revisão de outros cientistas; pré-print ainda não.',
+    '<b>“Nova espécie”</b> quer dizer nova para a ciência: descrita e registrada formalmente pela primeira vez.'
+  ]},
+  'alm-natureza': { title: 'Para entender', items: [
+    'Os oceanos cobrem cerca de 70% da superfície da Terra.',
+    'O Oeste da Bahia fica no <b>Cerrado</b>, bioma de onde nascem rios de várias bacias brasileiras, entre elas a do São Francisco.'
+  ]},
+  'alm-arte': { title: 'Para entender', items: [
+    'Ao ler sobre uma obra, procure autor, ano, técnica e onde ela pode ser vista.'
+  ]},
+  'alm-fe': { title: 'Sobre as fontes', items: [
+    'Parte destas notícias vem de organizações ligadas à Igreja (ACN e Vatican News), que defendem a liberdade religiosa e têm ponto de vista próprio. Para fatos graves, confira também veículos jornalísticos.'
+  ]}
+};
+async function renderAlmanac(topic, force){
+  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div><div class="loading">Buscando notícias…</div>`;
+  let d;
+  try { d = await loadSection(topic, force); }
+  catch (e) { if (route === topic.id) main.innerHTML = main.firstElementChild.outerHTML + errorNote(e.message, topic.id); return; }
+  if (route !== topic.id) return;
+  const G = Object.fromEntries(Object.entries(d.groups).map(([k, v]) => [k, filterQ(v)]));
+  const subs = topic.subs;
+  const guide = id => { const g = ALM_GUIDE[id]; return g ? `<aside class="alm-guide"><h4>${esc(g.title)}</h4><ul>${g.items.map(i => `<li>${i}</li>`).join('')}</ul></aside>` : ''; };
+  const section = (s, i) => {
+    const items = (G[s.id] || []).map(x => ({ ...x, sub: '' }));
+    const featured = i === 0;                         // Nutrição em destaque
+    const li = Math.max(0, items.findIndex(x => x.image));
+    const lead = items[li], rest = items.filter((_, k) => k !== li);
+    const empty = !items.length ? `<p class="empty alm-empty">Sem notícias recentes de ${esc(s.name.toLowerCase())}.${!proxyOK && (s.queries || []).length ? ' Algumas fontes só aparecem com o app publicado na Vercel.' : ''}</p>` : '';
+    return `<section class="alm-sec${featured ? ' alm-feat' : ''}" id="${esc(s.id)}" style="--c:${s.color}" aria-labelledby="h-${esc(s.id)}">
+      <header class="alm-head"><span class="alm-ico">${almIcon(s.icon)}</span>
+        <div><h3 id="h-${esc(s.id)}">${esc(s.name)}</h3><p>${esc(s.intro || '')}</p></div></header>
+      ${empty}
+      ${lead ? (featured
+        ? `<div class="alm-feat-grid"><div class="alm-lead">${storyHTML(lead, s, 'big', true)}</div>
+             <div class="alm-side">${rest.slice(0, 3).map(x => storyHTML(x, s, 'row')).join('')}${guide(s.id)}</div></div>
+           ${rest.length > 3 ? `<div class="cards alm-cards">${rest.slice(3, 9).map(x => storyHTML(x, s, 'card')).join('')}</div>` : ''}`
+        : `<div class="cards alm-cards">${[lead, ...rest].slice(0, 6).map(x => storyHTML(x, s, 'card')).join('')}</div>${guide(s.id)}`) : guide(s.id)}
+    </section>`;
+  };
+  const day = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const total = subs.reduce((n, s) => n + (G[s.id] || []).length, 0);
+  main.innerHTML = `
+    <div class="almanaque">
+      <header class="alm-cover">
+        <p class="alm-kick">Caderno especial · ${esc(day)}</p>
+        <h2 class="alm-title">Almanaque</h2>
+        <p class="alm-sub">${esc(topic.kicker)}. Notícias para ler com calma e entender melhor.</p>
+        <nav class="alm-index" aria-label="Seções do Almanaque">${subs.map(s => `<a href="#${esc(s.id)}" data-alm="${esc(s.id)}" style="--c:${s.color}"><span class="alm-ico sm">${almIcon(s.icon)}</span>${esc(s.name)} <small>${(G[s.id] || []).length}</small></a>`).join('')}</nav>
+        <p class="alm-meta">${total} notícias${d.stale ? ' · versão salva' : ''}</p>
+      </header>
+      ${subs.map(section).join('')}
+    </div>`;
+  setStatus(d.ts);
 }
 
 /* ---------- subáreas das editorias (filtros no topo da página) ---------- */
@@ -1188,6 +1269,7 @@ function go(force = false){
   if (route === 'capa') return renderFront(force);
   if (route === 'edicao') return renderEdition(force);
   if (route === 'salvos') return renderSaved();
+  if (t.layout === 'almanaque') return renderAlmanac(t, force);
   if (t.subs) return renderSports(t, force);
   return renderTopic(t, force);
 }
@@ -1219,6 +1301,8 @@ main.addEventListener('click', e => {
   }
   const rt = e.target.closest('[data-retry]');
   if (rt) { go(true); return; }
+  const al = e.target.closest('[data-alm]');
+  if (al) { e.preventDefault(); document.getElementById(al.dataset.alm)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }
   const shb = e.target.closest('[data-share]');
   if (shb) { const it = itemIndex.get(shb.dataset.share); if (it) openShare(it); return; }
   const op = e.target.closest('[data-open]');
@@ -1563,7 +1647,7 @@ async function renderCard(){
   const [photo, logo, logoDark] = await Promise.all([sharePhoto(it.image), brand('brand-mark'), brand('brand-mark-dark')]);
   if (gen !== shareGen || shareItem !== it) return;
   const t = topicById(it.topic);
-  const sec = t?.parent ? CFG.topics.find(x => x.id === t.parent) : t;
+  const sec = t?.parent && t.parent !== 'almanaque' ? CFG.topics.find(x => x.id === t.parent) : t;   // no Almanaque vale o nome da seção (Nutrição, Arte…)
   const cv = document.createElement('canvas');
   try {
     KZShare.draw(cv, { title: it.title, source: it.source || hostName(it.link), date: it.date, section: sec?.name || '', color: /^#/.test(sec?.color || '') ? sec.color : '' },

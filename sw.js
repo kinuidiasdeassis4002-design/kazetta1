@@ -4,8 +4,8 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '2.2.0';
-const NOTES = 'Edição do Dia (primeira página com as notícias mais importantes), nova editoria de Economia com indicadores, filtros por assunto nas editorias e cartões de compartilhamento com a marca do Kazetta.';
+const VERSION = '2.3.0';
+const NOTES = 'Nova aba Almanaque: nutrição em destaque, descobertas da vida, oceanos e florestas, arte e fé e liberdade religiosa, com visual de caderno especial e quadros explicativos.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar

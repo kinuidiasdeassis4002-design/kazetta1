@@ -18,7 +18,8 @@ const ALLOW = new Set([
   'www.poder360.com.br', 'agenciabrasil.ebc.com.br', 'www.camara.leg.br', 'www12.senado.leg.br',
   'tecnoblog.net', 'rss.tecmundo.com.br', 'www.tecmundo.com.br', 'canaltech.com.br',
   'www.cnnbrasil.com.br', 'feeds.folha.uol.com.br', 'www.espn.com.br', 'www.migalhas.com.br',
-  'g1.globo.com', 'www.infomoney.com.br', 'res.stj.jus.br', 'query1.finance.yahoo.com'
+  'g1.globo.com', 'www.infomoney.com.br', 'res.stj.jus.br', 'query1.finance.yahoo.com',
+  'agencia.fapesp.br', 'revistapesquisa.fapesp.br', 'brasil.mongabay.com', 'oeco.org.br', 'select.art.br', 'www.acn.org.br', 'www.vaticannews.va', 'www.nationalgeographicbrasil.com'
 ]);
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';

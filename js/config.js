@@ -186,6 +186,68 @@ window.KZ_CONFIG = {
         { name: 'Celulares e apps', re: 'iPhone|Android|Samsung|Xiaomi|Motorola|celular|smartphone|WhatsApp|app\\b|aplicativo|Instagram' }
       ]
     }
+,
+    {
+      id: 'almanaque', name: 'Almanaque', color: '#2f6b4f',
+      kicker: 'Nutrição, descobertas da vida, natureza, arte e fé',
+      layout: 'almanaque',      // página com visual de caderno/revista (renderAlmanac em app.js)
+      /* match: só entram matérias cujo título bate com o tema (os feeds de saúde e ciência são amplos) */
+      subs: [
+        {
+          id: 'alm-nutricao', name: 'Nutrição', color: '#b5562a', icon: 'nutricao',
+          intro: 'Alimentação, estudos sobre dieta, vitaminas, ultraprocessados e saúde no prato.',
+          feeds: [
+            { url: 'https://feeds.folha.uol.com.br/equilibrioesaude/rss091.xml', name: 'Folha Equilíbrio', match: 'nutri|aliment|dieta|comida|ultraprocessad|vitamina|proteína|açúcar|\\bsal\\b|gordura|fibra|obesidade|emagrec|jejum|suplement|creatina|café|leite|\\bovos?\\b|carne|vegetar|vegan|fruta|verdura|legume|microbiota|intestin|colesterol|glicemia|caloria|hidrata|refeiç|cardápio|merenda' },
+            { url: 'https://jornal.usp.br/editorias/ciencias/ciencias-da-saude/feed/', name: 'Jornal da USP', match: 'nutri|aliment|dieta|comida|ultraprocessad|vitamina|proteína|açúcar|\\bsal\\b|gordura|fibra|obesidade|emagrec|jejum|suplement|creatina|café|leite|\\bovos?\\b|carne|vegetar|vegan|fruta|verdura|legume|microbiota|intestin|colesterol|glicemia|caloria|hidrata|refeiç|cardápio|merenda' },
+            { url: 'https://agenciabrasil.ebc.com.br/rss/saude/feed.xml', name: 'Agência Brasil', match: 'nutri|aliment|dieta|comida|ultraprocessad|vitamina|proteína|açúcar|\\bsal\\b|gordura|fibra|obesidade|emagrec|jejum|suplement|creatina|café|leite|\\bovos?\\b|carne|vegetar|vegan|fruta|verdura|legume|microbiota|intestin|colesterol|glicemia|caloria|hidrata|refeiç|cardápio|merenda' },
+            { url: 'https://agencia.fapesp.br/rss/', name: 'Agência FAPESP', match: 'nutri|aliment|dieta|comida|ultraprocessad|vitamina|proteína|açúcar|\\bsal\\b|gordura|fibra|obesidade|emagrec|jejum|suplement|creatina|café|leite|\\bovos?\\b|carne|vegetar|vegan|fruta|verdura|legume|microbiota|intestin|colesterol|glicemia|caloria|hidrata|refeiç|cardápio|merenda' },
+            { url: 'https://www.cnnbrasil.com.br/feed/', name: 'CNN Brasil', path: '/saude/', match: 'nutri|aliment|dieta|comida|ultraprocessad|vitamina|proteína|açúcar|\\bsal\\b|gordura|fibra|obesidade|emagrec|jejum|suplement|creatina|café|leite|\\bovos?\\b|carne|vegetar|vegan|fruta|verdura|legume|microbiota|intestin|colesterol|glicemia|caloria|hidrata|refeiç|cardápio|merenda' }
+          ],
+          queries: ['nutrição OR alimentação OR dieta estudo', 'ultraprocessados OR "alimentação saudável" OR nutricionista OR vitamina']
+        },
+        {
+          id: 'alm-bio', name: 'Descobertas da vida', color: '#2f6b4f', icon: 'bio',
+          intro: 'Novas espécies, genética, evolução, fósseis e o funcionamento dos seres vivos.',
+          feeds: [
+            { url: 'https://www.nationalgeographicbrasil.com/rss', name: 'National Geographic', match: 'espécie|descobr|biolog|genétic|genoma|\\bDNA\\b|evoluç|fóssil|fósseis|dinossauro|célula|bactéria|fungo|animal|animais|inseto|planta|neurônio|ancestral|primata|microrganismo|mamífero|anfíbio|réptil|ave\\b|aves\\b' },
+            { url: 'https://jornal.usp.br/editorias/ciencias/ciencias-biologicas/feed/', name: 'Jornal da USP' },
+            { url: 'https://agencia.fapesp.br/rss/', name: 'Agência FAPESP', match: 'espécie|descobr|biolog|genétic|genoma|\\bDNA\\b|evoluç|fóssil|fósseis|dinossauro|célula|bactéria|fungo|animal|animais|inseto|planta|neurônio|ancestral|primata|microrganismo|mamífero|anfíbio|réptil|ave\\b|aves\\b' },
+            { url: 'https://revistapesquisa.fapesp.br/feed/', name: 'Pesquisa FAPESP', match: 'espécie|descobr|biolog|genétic|genoma|\\bDNA\\b|evoluç|fóssil|fósseis|dinossauro|célula|bactéria|fungo|animal|animais|inseto|planta|neurônio|ancestral|primata|microrganismo|mamífero|anfíbio|réptil|ave\\b|aves\\b' }
+          ],
+          queries: ['"nova espécie" OR fóssil OR genética OR evolução descoberta']
+        },
+        {
+          id: 'alm-natureza', name: 'Oceanos e florestas', color: '#1f5f8b', icon: 'natureza',
+          intro: 'Mares, recifes, Amazônia, Cerrado e os biomas que sustentam a vida, inclusive o do Oeste baiano.',
+          feeds: [
+            { url: 'https://brasil.mongabay.com/feed/', name: 'Mongabay' },
+            { url: 'https://oeco.org.br/feed/', name: '((o))eco' },
+            { url: 'https://agenciabrasil.ebc.com.br/rss/meio-ambiente/feed.xml', name: 'Agência Brasil', match: 'oceano|\\bmar\\b|marinh|recife|coral|baleia|tubarão|golfinho|tartaruga|peixe|mangue|floresta|Amazônia|Cerrado|Mata Atlântica|Pantanal|Caatinga|desmat|queimada|biodivers|árvore|bioma|nascente|\\brios?\\b|seca|aquífero' },
+            { url: 'https://jornal.usp.br/editorias/ciencias/ciencias-ambientais/feed/', name: 'Jornal da USP', match: 'oceano|\\bmar\\b|marinh|recife|coral|baleia|tubarão|golfinho|tartaruga|peixe|mangue|floresta|Amazônia|Cerrado|Mata Atlântica|Pantanal|Caatinga|desmat|queimada|biodivers|árvore|bioma|nascente|\\brios?\\b|seca|aquífero' },
+            { url: 'https://www.nationalgeographicbrasil.com/rss', name: 'National Geographic', match: 'oceano|\\bmar\\b|marinh|recife|coral|baleia|tubarão|golfinho|tartaruga|peixe|mangue|floresta|Amazônia|Cerrado|Mata Atlântica|Pantanal|Caatinga|desmat|queimada|biodivers|árvore|bioma|nascente|\\brios?\\b|seca|aquífero' }
+          ],
+          queries: ['oceano OR recife OR "vida marinha"', 'Amazônia OR Cerrado OR "Mata Atlântica" floresta']
+        },
+        {
+          id: 'alm-arte', name: 'Arte', color: '#7b4a93', icon: 'arte',
+          intro: 'Exposições, artistas, museus, patrimônio e restauração.',
+          feeds: [
+            { url: 'https://select.art.br/feed/', name: 'seLecT' },
+            { url: 'https://revistapesquisa.fapesp.br/feed/', name: 'Pesquisa FAPESP', match: '\\barte\\b|artes\\b|artista|exposiç|museu|pintur|escultur|bienal|galeria|fotógraf|gravura|instalação artística|ilustra|patrimônio|restaura' }
+          ],
+          queries: ['exposição arte museu OR artista OR bienal']
+        },
+        {
+          id: 'alm-fe', name: 'Fé e liberdade religiosa', color: '#7a5a2a', icon: 'fe',
+          intro: 'Perseguição a cristãos e liberdade religiosa no mundo.',
+          feeds: [
+            { url: 'https://www.acn.org.br/feed/', name: 'ACN Brasil' },
+            { url: 'https://www.vaticannews.va/pt.rss.xml', name: 'Vatican News', match: 'perseguiç|perseguid|cristãos|cristão|liberdade religiosa|mártir|martírio|igreja.*(ataque|incend|fechad|destru)|sequestr|atentado|refugiad|violência religiosa' }
+          ],
+          queries: ['"perseguição religiosa" OR "perseguição a cristãos" OR "cristãos perseguidos"', '"liberdade religiosa" cristãos']
+        }
+      ]
+    }
   ],
 
   /* Fontes que não viram aba, só alimentam a Edição do Dia (Panorama nacional → Sociedade). */
