@@ -1249,8 +1249,17 @@ const HIDDEN = { salvos: 'Baixadas', baixadas: 'Baixadas' };
 // endereços antigos continuam funcionando
 const OLD = { direito: 'juridico', oeste: 'locais', corinthians: 'esportes', motocross: 'esportes', tabelas: 'esportes' };
 let route = 'capa';
+/* Seções (celular): grade com todas as editorias */
+$('#secGrid').innerHTML = ROUTES.filter(r => !['capa', 'edicao'].includes(r.id)).map(r => { const t = CFG.topics.find(x => x.id === r.id);
+  return `<a href="#${r.id}" style="--c:${r.color || 'var(--ink)'}"><b>${esc(r.name)}</b><small>${esc(t?.kicker || '')}</small></a>`; }).join('');
+const openSec = () => { $('#secSheet').hidden = false; document.body.classList.add('noscroll'); $('#secClose').focus(); };
+const closeSec = () => { $('#secSheet').hidden = true; if ($('#reader').hidden) document.body.classList.remove('noscroll'); };
+$('#secBtn').addEventListener('click', openSec);
+$('#secClose').addEventListener('click', closeSec);
+$('#secSheet').addEventListener('click', e => { if (e.target.id === 'secSheet' || e.target.closest('#secGrid a')) closeSec(); });
+$('#cfgBtn2').addEventListener('click', () => openCfg());
 $('#nav').innerHTML = ROUTES.map(r => `<a href="#${r.id}" data-r="${r.id}" style="--c:${r.color || 'var(--ink)'}">${esc(r.name)}</a>`).join('');
-function syncDlCount(){ const n = saved.length; $('#dlCount').textContent = n ? String(n) : ''; $('#dlCount').hidden = !n; }
+function syncDlCount(){ const n = saved.length; for (const el of [$('#dlCount'), $('#dlCount2')]) if (el) { el.textContent = n ? String(n) : ''; el.hidden = !n; } }
 
 function go(force = false){
   route = (location.hash.slice(1) || 'capa');
@@ -1258,6 +1267,12 @@ function go(force = false){
   if (route === 'baixadas') route = 'salvos';
   if (!ROUTES.some(r => r.id === route) && !HIDDEN[route]) route = 'capa';
   $('#dlBtn').setAttribute('aria-current', route === 'salvos' ? 'page' : 'false');
+  // interface: cabeçalho grande só na Capa; barra inferior marca a aba atual
+  document.body.dataset.route = route;
+  document.querySelectorAll('#tabbar [data-tab]').forEach(a => {
+    const on = a.dataset.tab === route || (a.dataset.tab === 'secoes' && !['capa', 'edicao', 'salvos'].includes(route));
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   document.querySelectorAll('#nav a').forEach(a => {
     const on = a.dataset.r === route;
     a.toggleAttribute('aria-current', on); if (on) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
@@ -1577,7 +1592,7 @@ function syncReaderSave(){
 }
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (!$('#share').hidden) closeShare(); else if (!$('#notif').hidden) closeNotif(); else if (!$('#cfg').hidden) closeCfg(); else closeReader();
+  if (!$('#secSheet').hidden) closeSec(); else if (!$('#share').hidden) closeShare(); else if (!$('#notif').hidden) closeNotif(); else if (!$('#cfg').hidden) closeCfg(); else closeReader();
 });
 $('#rClose').addEventListener('click', closeReader);
 $('#rSave').addEventListener('click', () => {

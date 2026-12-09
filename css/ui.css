@@ -1,0 +1,206 @@
+/*
+Kazetta 3.0 — nova interface.
+Base visual: tema Neutral do Astryx (cinzas neutros, superfícies brancas, raios 6/10/12/28 px,
+sombras baixas, movimento de 125/300 ms), adaptado ao jornal:
+  - tipografia continua Times New Roman em tudo (pedido anterior);
+  - o vermelho da raposa é o único sinal de cor da interface; cada editoria mantém sua cor de fio;
+  - a página é uma "folha" branca sobre a mesa cinza; no celular, barra de abas embaixo.
+Este arquivo vem depois de styles.css e só sobrepõe aparência: nenhuma função depende dele.
+*/
+:root{
+  /* tokens Astryx Neutral → nomes do Kazetta */
+  --desk:#f1f1f1;            /* --color-background-body */
+  --bg:#ffffff;              /* --color-background-surface (folha, cartões, modais) */
+  --paper:#f1f1f1;           /* --color-background-muted */
+  --fill:rgba(0,0,0,.059);   /* --color-neutral (botões, campos) */
+  --fill-hover:rgba(0,0,0,.1);
+  --ink:#111111;             /* texto principal */
+  --muted:#474747;           /* --color-text-secondary */
+  --rule:#e2e2e2;            /* --color-border (sólido, para fios de jornal) */
+  --rule-strong:#d4d4d4;     /* --color-border-emphasized */
+  --hl:#fff1c2;
+  --r-inner:6px; --r-el:10px; --r-box:12px; --r-page:28px; --r-full:999px;
+  --sh-low:0 2px 4px rgba(0,0,0,.05),0 4px 8px rgba(0,0,0,.10);
+  --sh-med:0 2px 4px rgba(0,0,0,.05),0 4px 12px rgba(0,0,0,.10);
+  --sh-high:0 4px 6px rgba(0,0,0,.10),0 12px 24px rgba(0,0,0,.15);
+  --t-fast:125ms; --t-med:300ms; --ease:cubic-bezier(.2,.7,.2,1);
+  --bar-h:58px;
+  --tab-h:64px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){--desk:#1b1b1b;--bg:#262626;--paper:#303030;--fill:rgba(255,255,255,.1);--fill-hover:rgba(255,255,255,.16);
+    --ink:#f1f1f1;--muted:#9e9e9e;--rule:#3b3b3b;--rule-strong:#525252;--hl:#3b3220;
+    --sh-low:0 2px 4px rgba(0,0,0,.25),0 4px 8px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.08);
+    --sh-med:0 2px 4px rgba(0,0,0,.35),0 4px 12px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.12);
+    --sh-high:0 4px 6px rgba(0,0,0,.5),0 12px 24px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.15)}
+}
+:root[data-theme=dark]{--desk:#1b1b1b;--bg:#262626;--paper:#303030;--fill:rgba(255,255,255,.1);--fill-hover:rgba(255,255,255,.16);
+  --ink:#f1f1f1;--muted:#9e9e9e;--rule:#3b3b3b;--rule-strong:#525252;--hl:#3b3220;
+  --sh-low:0 2px 4px rgba(0,0,0,.25),0 4px 8px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.08);
+  --sh-med:0 2px 4px rgba(0,0,0,.35),0 4px 12px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.12);
+  --sh-high:0 4px 6px rgba(0,0,0,.5),0 12px 24px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.15)}
+
+html{overflow-x:clip;scroll-padding-top:calc(var(--bar-h) + 64px + env(safe-area-inset-top))}
+body{background:var(--desk);overflow-x:clip}
+body::before{background:var(--desk)}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;transition:none}
+
+/* ---------- Cabeçalho: barra compacta; na Capa, o título grande de jornal ---------- */
+.masthead{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;text-align:left;
+  padding:calc(8px + env(safe-area-inset-top)) max(3vw,16px) 8px}
+.masthead .top-line{display:contents;border:0}
+.masthead #hoje{grid-column:1;grid-row:1;font-size:14px;color:var(--muted)}
+.masthead .status{grid-column:3;grid-row:1;justify-self:end;font-size:14px;color:var(--muted)}
+.masthead .logo{grid-column:2;grid-row:1;margin:0;font-size:30px;line-height:1}
+.masthead .logo a{display:inline-flex;align-items:center;gap:8px}
+.masthead .logo .brand-mark{height:1.15em;width:auto}
+.masthead .tagline{display:none}
+body[data-route=capa] .masthead{grid-template-columns:1fr;text-align:center;padding-bottom:4px}
+body[data-route=capa] .masthead .top-line{display:flex;justify-content:space-between;grid-row:1;border-bottom:1px solid var(--rule);padding-bottom:8px}
+body[data-route=capa] .masthead .logo{grid-column:1;grid-row:2;font-size:clamp(52px,10vw,100px);margin:12px 0 2px;justify-self:center}
+body[data-route=capa] .masthead .tagline{display:block;grid-row:3;font-size:14px;color:var(--muted);margin:0 0 4px}
+
+/* ---------- Editorias: abas em pílula (computador e tablet) ---------- */
+.sections{background:color-mix(in srgb,var(--desk) 86%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);
+  border:0;box-shadow:0 1px 0 var(--rule)}
+.sections-in{gap:4px;padding:8px max(3vw,16px)}
+.sections a{min-height:40px;padding:0 16px;border:0;border-radius:var(--r-full);color:var(--muted);font-size:16px;
+  transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+.sections a:hover{background:var(--fill);color:var(--ink)}
+.sections a[aria-current=page]{background:var(--ink);color:var(--bg);border:0}
+
+/* ---------- Ferramentas ---------- */
+.toolbar{margin:14px auto 0;align-items:center}
+.search{position:relative}
+.search::before{content:'';position:absolute;left:14px;top:50%;width:16px;height:16px;transform:translateY(-50%);pointer-events:none;
+  background:currentColor;color:var(--muted);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat}
+.search input{height:44px;padding-left:40px;border:1px solid transparent;border-radius:var(--r-el);background:var(--bg);box-shadow:var(--sh-low);
+  transition:border-color var(--t-fast) var(--ease)}
+.search input:focus{outline:none;border-color:var(--ink)}
+.btn{border:0;border-radius:var(--r-el);background:var(--fill);font-weight:700;
+  transition:background-color var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.btn:hover{background:var(--fill-hover)}
+.btn:active{transform:scale(.97)}
+.toolbar .btn{background:var(--bg);box-shadow:var(--sh-low)}
+.toolbar .btn:hover{background:var(--paper)}
+.btn.install{background:var(--brand);color:#fff;box-shadow:none}
+.btn.install:hover{background:var(--brand-deep)}
+.linkbtn{border-radius:var(--r-inner)}
+
+/* ---------- A folha: o conteúdo fica num papel branco sobre a mesa ---------- */
+main{background:var(--bg);border-radius:var(--r-page);box-shadow:var(--sh-low);margin:14px auto 22px;
+  padding:6px clamp(16px,3vw,40px) 36px;width:calc(100% - 2 * max(3vw,16px));max-width:var(--max)}
+.sec-head{border-bottom-width:2px;margin:28px 0 14px}
+.sec-head h2{font-size:26px}
+main > .sec-head:first-child,main > .loading:first-child{margin-top:18px}
+.pic{border-radius:var(--r-el);background:var(--paper)}
+.pic img{transition:transform var(--t-med) var(--ease)}
+.story.row .pic{border-radius:var(--r-inner)}
+.story.card{border-top-width:2px}
+.save{transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+.save:hover{background:var(--fill)}
+.front{border-bottom:1px solid var(--rule)}
+.topic-top{border-bottom:1px solid var(--rule)}
+.lead-side,.topic-side{border-left-color:var(--rule)}
+
+/* cotações, avisos, caixas */
+.rates{border-left:0;border-radius:var(--r-box);background:var(--paper)}
+.note{border-left:0;border-radius:var(--r-box);background:var(--paper);box-shadow:inset 3px 0 #e4572e}
+.chips button{border:0;background:var(--fill);transition:background-color var(--t-fast) var(--ease)}
+.chips button:hover{background:var(--fill-hover)}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.std th{border-bottom:1px solid var(--rule-strong)}
+.tbl-wrap,.wcard{border-radius:var(--r-box)}
+.wcard{border:0;border-top:0;background:var(--paper);box-shadow:none;padding:10px 14px 12px}
+.inds{border:0;border-radius:var(--r-box);overflow:hidden;gap:2px;background:var(--bg)}
+.ind{background:var(--paper)}
+.ed-hl-item{border-top-width:2px}
+.ed-new{border-radius:var(--r-el);box-shadow:var(--sh-med)}
+.alm-cover{border-radius:var(--r-box)}
+.alm-feat{border-radius:var(--r-box)}
+.alm-guide{border-radius:0 var(--r-el) var(--r-el) 0}
+.game,.kz-game{border-radius:var(--r-box)}
+
+/* ---------- Modais: cartão centralizado; no celular, folha que sobe de baixo ---------- */
+.modal{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.modal-card{border-radius:var(--r-page);box-shadow:var(--sh-high);padding:6px 24px 24px;animation:sheetIn var(--t-med) var(--ease) both}
+.modal-head{border-bottom:1px solid var(--rule)}
+@keyframes sheetIn{from{opacity:0;transform:translateY(16px)}}
+.r-btn{border-radius:var(--r-el);transition:background-color var(--t-fast) var(--ease)}
+.r-btn:hover{background:var(--fill)}
+.seg{border:0;background:var(--fill);border-radius:var(--r-el);padding:4px;gap:4px}
+.seg-o+.seg-o{border-left:0}
+.seg-o span{min-height:40px;border-radius:calc(var(--r-el) - 3px)}
+.seg-o input:checked+span{background:var(--bg);color:var(--ink);box-shadow:var(--sh-low)}
+.sel select{border:0;background:var(--fill);border-radius:var(--r-el)}
+.sh-prev{border:0;border-radius:var(--r-box)}
+.kv,.topics{border-radius:var(--r-el)}
+
+/* Seções (lista de editorias no celular) */
+.sec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-top:4px}
+.sec-grid a{display:flex;flex-direction:column;gap:2px;min-height:76px;padding:12px 14px;border-radius:var(--r-box);background:var(--paper);
+  text-decoration:none;box-shadow:inset 0 3px 0 var(--c);transition:background-color var(--t-fast) var(--ease)}
+.sec-grid a:hover{background:var(--fill-hover)}
+.sec-grid b{font-size:18px}
+.sec-grid small{font-size:13px;color:var(--muted);line-height:1.3}
+
+/* ---------- Leitor ---------- */
+.reader{background:var(--desk)}
+.r-bar{background:color-mix(in srgb,var(--desk) 86%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:0;box-shadow:0 1px 0 var(--rule)}
+.r-btn#rSave{border:0;background:var(--fill)}
+.r-art{background:var(--bg);border-radius:var(--r-page);box-shadow:var(--sh-low);margin-top:14px!important;margin-bottom:24px!important;
+  padding-left:clamp(16px,4vw,48px)!important;padding-right:clamp(16px,4vw,48px)!important}
+.r-fig img,#rFig img{border-radius:var(--r-el)}
+
+/* ---------- Rodapé e aviso ---------- */
+.foot{border-top:0}
+.toast{border-radius:var(--r-full);box-shadow:var(--sh-high)}
+#update{border-radius:var(--r-box)}
+
+/* ---------- Barra de abas (celular) ---------- */
+.tabbar{display:none}
+@media (max-width:760px){
+  .sections{display:none}
+  #dlBtn,#cfgBtn{display:none}
+  .toolbar{margin-top:10px}
+  .masthead{padding-bottom:6px}
+  .masthead #hoje{display:none}
+  .masthead .logo{grid-column:1 / 3;justify-self:start;font-size:26px}
+  body[data-route=capa] .masthead #hoje{display:inline}
+  body[data-route=capa] .masthead .logo{grid-column:1;justify-self:center;font-size:clamp(50px,15vw,72px)}
+  main{width:auto;margin:12px 8px 0;border-radius:20px;padding:4px 14px 28px}
+  .foot{padding-bottom:calc(var(--tab-h) + 30px + env(safe-area-inset-bottom))}
+  .toast{bottom:calc(var(--tab-h) + 14px + env(safe-area-inset-bottom))}
+  #update{bottom:calc(var(--tab-h) + 10px + env(safe-area-inset-bottom))!important}
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:15;
+    height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding:4px 4px env(safe-area-inset-bottom);
+    background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(16px);backdrop-filter:saturate(1.4) blur(16px);
+    box-shadow:0 -1px 0 var(--rule)}
+  .tabbar a,.tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;
+    color:var(--muted);text-decoration:none;font:700 12px var(--sans);cursor:pointer;border-radius:var(--r-el);-webkit-tap-highlight-color:transparent}
+  .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+    transition:transform var(--t-fast) var(--ease)}
+  .tabbar [aria-current=page]{color:var(--brand)}
+  .tabbar [aria-current=page] svg{transform:translateY(-1px)}
+  .tabbar a:active svg,.tabbar button:active svg{transform:scale(.9)}
+  .tabbar .count{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--brand);color:#fff;font:700 11px/18px var(--sans)}
+  /* modais viram folhas que sobem de baixo */
+  .modal{place-items:end center;padding:0}
+  .modal-card{width:100%;max-height:calc(100dvh - 40px - env(safe-area-inset-top));border-radius:var(--r-page) var(--r-page) 0 0;
+    padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+  .modal-card::before{content:'';display:block;width:40px;height:5px;border-radius:3px;background:var(--rule-strong);margin:6px auto 0}
+  .r-art{border-radius:20px;margin-left:8px!important;margin-right:8px!important}
+}
+@media (prefers-reduced-motion:reduce){
+  .modal-card{animation:none}
+  .sections a,.btn,.chips button,.tabbar svg,.save,.pic img,.sec-grid a,.r-btn,.search input{transition:none}
+  .btn:active{transform:none}
+}
+
+/* Fotos da Edição do Dia com o mesmo raio */
+.ed-lead .ed-pic{border-radius:var(--r-box)}
+/* No escuro, a cor de cada editoria clareia para continuar legível */
+:root[data-theme=dark] :is(.sec-head h2,.kicker,.src .tag,.alm-head h3,.ed-h){color:color-mix(in srgb,var(--c,var(--ink)) 62%,#fff)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.sec-head h2,.kicker,.src .tag,.alm-head h3,.ed-h){color:color-mix(in srgb,var(--c,var(--ink)) 62%,#fff)}}

@@ -4,15 +4,15 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '2.3.0';
-const NOTES = 'Nova aba Almanaque: nutrição em destaque, descobertas da vida, oceanos e florestas, arte e fé e liberdade religiosa, com visual de caderno especial e quadros explicativos.';
+const VERSION = '3.0.0';
+const NOTES = 'Nova interface: página como folha de jornal sobre a mesa, abas em pílula, barra de navegação embaixo no celular, janelas que sobem de baixo e leitor redesenhado. Todas as funções anteriores continuam.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar
 const STATIC_CACHE = 'kazetta-static';
 const OFFLINE_CACHE = 'kazetta-offline'; // fotos das matérias baixadas (o app grava aqui)
 const SHELL = [
-  './', './index.html', './css/styles.css', './js/config.js', './js/game.js', './js/fx.js', './js/edition.js', './js/share.js', './js/app.js', './manifest.webmanifest',
+  './', './index.html', './css/styles.css', './css/ui.css', './js/config.js', './js/game.js', './js/fx.js', './js/edition.js', './js/share.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
   './icons/brand-mark.webp', './icons/brand-mark-dark.webp', './icons/brand-head.webp', './icons/brand-head-dark.webp', './icons/favicon-32.png', './icons/favicon-64.png',
   './js/vendor/purify.min.js', './js/vendor/readability.js'

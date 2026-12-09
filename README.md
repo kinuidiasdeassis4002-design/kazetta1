@@ -75,6 +75,10 @@ Para conferir o que seria enviado agora, sem enviar nada, abra o endereço do ag
 | `js/fx.js` | Fogos de artifício da vitória do Timão |
 | `js/vendor/` | Readability (Mozilla) e DOMPurify, para o modo leitura |
 
+## Interface (3.0)
+
+Visual baseado no tema Neutral do Astryx, em CSS puro (`css/ui.css`, carregado depois de `styles.css`): folha branca sobre fundo cinza, abas em pílula, barra inferior no celular (Capa, Edição, Seções, Baixadas, Ajustes) e janelas que sobem de baixo. Tipografia Times New Roman mantida.
+
 ## Edição do Dia
 
 Aba logo depois da Capa. Monta, no próprio aparelho, uma primeira página com as notícias das últimas 24 horas: manchete (foto, resumo, fonte, data e hora), 5 destaques, Panorama nacional (Política, Justiça, Economia, Sociedade), Barreiras e Oeste da Bahia, Esportes e uma frase sobre liberdade de imprensa (só textos com autoria verificável: Constituição, DUDH, ou nota assinada pelo Kazetta).

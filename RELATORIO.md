@@ -103,3 +103,23 @@ Playwright/Chromium, em Windows 1366 px e iPhone 393 px, com fontes simuladas:
   - Portas Abertas não tem RSS válido; entra só pela busca.
   - Os filtros de tema leem só o título.
   - ACN e Vatican News são fontes ligadas à Igreja; a página avisa isso.
+
+---
+
+# 3.0.0 — Nova interface
+- **Base visual:** tema **Neutral do Astryx** (cinzas neutros, superfícies brancas, raios de 6/10/12/28 px, sombras baixas, transições de 125 e 300 ms). Os tokens foram traduzidos para CSS puro em `css/ui.css`.
+- **Sem React/StyleX:** o app continua em JavaScript puro, offline e sem etapa de build.
+- **Fontes:** continua Times New Roman em tudo, como pedido antes. A fonte Figtree do tema não foi usada.
+- **Cor:** o vermelho da raposa é o único destaque da interface; cada editoria mantém sua cor.
+- **Página:** o conteúdo fica numa "folha" branca sobre fundo cinza. O cabeçalho grande aparece só na Capa; nas outras abas, ele fica compacto.
+- **Navegação:**
+  - Computador e tablet: editorias em abas tipo pílula, com fundo translúcido.
+  - Celular: barra inferior com Capa, Edição, Seções, Baixadas e Ajustes. O botão Seções abre uma grade com todas as editorias.
+- **Janelas:** Ajustes, Compartilhar, Notificações e Seções viram folhas que sobem de baixo no celular e cartões centralizados no computador.
+- **Leitor:** a matéria aparece numa folha, com a barra translúcida.
+- **Modo escuro:** as cores das editorias são clareadas para continuar legíveis.
+- **Arquivos:**
+  - Criado: `css/ui.css`.
+  - Alterados: `index.html` (barra inferior e janela de Seções), `js/app.js` (marcação da aba atual, Seções, contador duplo) e `sw.js` (versão 3.0.0 e `ui.css` no cache).
+- **Testes:** os mesmos da 2.2 e da 2.3 (Edição, cartões, Economia, filtros, Almanaque, Esportes, offline com service worker), além da navegação pela barra inferior e pelas Seções no celular, em modo claro e escuro, sem erros.
+- **Para voltar à interface anterior:** apague a linha `<link rel="stylesheet" href="css/ui.css">` do `index.html`. Todas as funções continuam funcionando.
