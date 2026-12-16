@@ -79,6 +79,10 @@ Para conferir o que seria enviado agora, sem enviar nada, abra o endereço do ag
 
 Visual baseado no tema Neutral do Astryx, em CSS puro (`css/ui.css`, carregado depois de `styles.css`): folha branca sobre fundo cinza, abas em pílula, barra inferior no celular (Capa, Edição, Seções, Baixadas, Ajustes) e janelas que sobem de baixo. Tipografia Times New Roman mantida.
 
+## Aba Brasil e telas esqueleto (3.1)
+
+Jurídico, Política e Economia ficam numa aba só, **Brasil** (grupo em `groups` no `config.js`), no estilo do Almanaque; cada editoria mantém sua página completa, aberta por "Ver tudo". Enquanto as notícias chegam, as páginas mostram telas esqueleto no formato final.
+
 ## Edição do Dia
 
 Aba logo depois da Capa. Monta, no próprio aparelho, uma primeira página com as notícias das últimas 24 horas: manchete (foto, resumo, fonte, data e hora), 5 destaques, Panorama nacional (Política, Justiça, Economia, Sociedade), Barreiras e Oeste da Bahia, Esportes e uma frase sobre liberdade de imprensa (só textos com autoria verificável: Constituição, DUDH, ou nota assinada pelo Kazetta).

@@ -250,6 +250,18 @@ window.KZ_CONFIG = {
     }
   ],
 
+  /* Grupos: editorias que dividem uma aba só (página no estilo do Almanaque).
+     A aba fica no lugar da primeira editoria do grupo; cada editoria mantém sua página completa
+     (com filtros por assunto), aberta pelo "Ver tudo". Para separar de novo, apague o grupo. */
+  groups: [
+    {
+      id: 'nacional', name: 'Brasil', color: '#1f3a5f', eyebrow: 'Caderno de poder e dinheiro',
+      kicker: 'Jurídico, Política e Economia',
+      intro: 'Tribunais, governo, Congresso, mercado e o agro do Oeste baiano, numa página só.',
+      members: ['juridico', 'politica', 'economia']
+    }
+  ],
+
   /* Fontes que não viram aba, só alimentam a Edição do Dia (Panorama nacional → Sociedade). */
   pools: [
     {

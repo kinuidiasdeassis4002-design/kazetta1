@@ -204,3 +204,48 @@ main > .sec-head:first-child,main > .loading:first-child{margin-top:18px}
 /* No escuro, a cor de cada editoria clareia para continuar legível */
 :root[data-theme=dark] :is(.sec-head h2,.kicker,.src .tag,.alm-head h3,.ed-h){color:color-mix(in srgb,var(--c,var(--ink)) 62%,#fff)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.sec-head h2,.kicker,.src .tag,.alm-head h3,.ed-h){color:color-mix(in srgb,var(--c,var(--ink)) 62%,#fff)}}
+
+/* ---------- Telas esqueleto ---------- */
+.skeleton{padding:14px 0 6px;display:grid;gap:18px}
+.sk{display:block;position:relative;overflow:hidden;background:var(--fill);border-radius:var(--r-inner)}
+.sk::after{content:'';position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--bg) 70%,transparent),transparent);animation:skShine 1.3s ease-in-out infinite}
+@keyframes skShine{to{transform:translateX(100%)}}
+.sk-line{max-width:100%}
+.sk-pic{width:100%;border-radius:var(--r-el)}
+.sk-col{display:grid;gap:10px;align-content:start;min-width:0}
+.sk-lead{display:grid;gap:20px}
+@media (min-width:900px){.sk-lead{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
+.sk-side{display:grid;gap:14px;align-content:start}
+.sk-row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;padding-bottom:14px;border-bottom:1px solid var(--rule)}
+.sk-thumb{aspect-ratio:4/3;border-radius:var(--r-inner)}
+.sk-cards{display:grid;gap:22px;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+.sk-card{display:grid;gap:10px;align-content:start}
+.sk-head{display:flex;align-items:end;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:2px solid var(--rule)}
+.sk-rates{height:58px;border-radius:var(--r-box)}
+.sk-cover{height:190px;border-radius:var(--r-box)}
+.sk-center{display:grid;justify-items:center;gap:10px;padding:6px 0 14px;border-bottom:3px double var(--rule)}
+.sk-table{display:grid;gap:12px}
+.sk-tr{display:flex;align-items:center;gap:10px}
+.sk-dot{width:20px;height:20px;border-radius:50%;flex:none}
+.sk-gap{height:8px}
+.sk-share{width:min(100%,320px);aspect-ratio:1}
+.wcard .skeleton{padding:6px 0}
+.rates-wait{min-height:58px}
+@media (max-width:760px){.sk-row{grid-template-columns:88px minmax(0,1fr)}.sk-cover{height:150px}}
+@media (prefers-reduced-motion:reduce){.sk::after{animation:none;display:none}}
+
+/* ---------- Aba de grupo (Brasil: Jurídico + Política + Economia) ---------- */
+.grupo .alm-kick{color:var(--c)}
+.grp-cover{background:color-mix(in srgb,var(--c) 7%,var(--paper))}
+.grp-sec .alm-head{flex-wrap:wrap}
+.grp-all{margin-left:auto;align-self:center;min-height:40px;display:inline-flex;align-items:center;gap:6px;padding:0 14px;border-radius:var(--r-full);
+  background:var(--fill);text-decoration:none;font-weight:700;font-size:15px;transition:background-color var(--t-fast) var(--ease)}
+.grp-all:hover{background:var(--fill-hover)}
+.grp-all small{font-weight:400;color:var(--muted)}
+.grp-areas{margin:0 0 14px}
+.grp-sec .ind-box{margin:0 0 14px}
+.crumb{display:inline-flex;align-items:center;min-height:36px;margin-top:14px;padding:0 12px;border-radius:var(--r-full);background:var(--fill);
+  text-decoration:none;font-weight:700;font-size:14px;color:var(--muted)}
+.crumb:hover{color:var(--ink)}
+.crumb + .sec-head{margin-top:10px}

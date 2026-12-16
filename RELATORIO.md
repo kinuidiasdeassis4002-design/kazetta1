@@ -123,3 +123,13 @@ Playwright/Chromium, em Windows 1366 px e iPhone 393 px, com fontes simuladas:
   - Alterados: `index.html` (barra inferior e janela de Seções), `js/app.js` (marcação da aba atual, Seções, contador duplo) e `sw.js` (versão 3.0.0 e `ui.css` no cache).
 - **Testes:** os mesmos da 2.2 e da 2.3 (Edição, cartões, Economia, filtros, Almanaque, Esportes, offline com service worker), além da navegação pela barra inferior e pelas Seções no celular, em modo claro e escuro, sem erros.
 - **Para voltar à interface anterior:** apague a linha `<link rel="stylesheet" href="css/ui.css">` do `index.html`. Todas as funções continuam funcionando.
+
+---
+
+# 3.1.0 — Telas esqueleto e aba Brasil
+- **Telas esqueleto:** em vez do aviso "Buscando notícias…", a página aparece já no formato final (blocos de foto, título e linhas com brilho suave) na Capa, Edição do Dia, editorias, Almanaque, Brasil, tabelas, carrossel de campeonatos, leitor e prévia do cartão. Para leitores de tela, o texto "Carregando…" continua anunciado. O brilho é desligado se o aparelho pedir menos movimento. Funções `SK` e `skeleton()` em `app.js`; estilos em `ui.css`.
+- **Aba Brasil:** junta Jurídico, Política e Economia numa página no estilo do Almanaque: capa, índice com ícones, uma seção por editoria com manchete, notícias, os indicadores econômicos e atalhos de assunto que abrem a página completa já filtrada.
+  - As páginas `#juridico`, `#politica` e `#economia` continuam existindo, com um botão "← Brasil" para voltar.
+  - Edição do Dia, Capa, notificações e links antigos não mudam.
+  - Configuração em `groups` (`js/config.js`). Para separar de novo, basta apagar o grupo.
+- **Testes:** esqueleto visível na primeira abertura; abas (Capa, Edição do Dia, Brasil, Esportes, Locais, Cultura, Tecnologia, Almanaque); grade de Seções; página Brasil com as 3 seções e os indicadores; atalho de assunto abre a editoria filtrada; volta para Brasil; Edição e leitor funcionando. Feito em computador e iPhone, claro e escuro, sem erros.

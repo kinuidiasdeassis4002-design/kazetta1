@@ -379,11 +379,36 @@ const filterQ = items => {
 const errorNote = (msg, retry) => `<div class="note"><strong>Não foi possível carregar agora.</strong> ${esc(msg)}<br>
   <button class="btn" type="button" data-retry="${retry}">Tentar de novo</button></div>`;
 
+/* ---------- telas esqueleto: a página aparece no formato final enquanto as notícias chegam ---------- */
+const SK = {
+  line: (w = '100%', h = 14) => `<span class="sk sk-line" style="width:${w};height:${h}px"></span>`,
+  pic: (r = '16/9') => `<span class="sk sk-pic" style="aspect-ratio:${r}"></span>`,
+  row: () => `<div class="sk-row"><span class="sk sk-thumb"></span><div class="sk-col">${SK.line('94%', 17)}${SK.line('72%', 17)}${SK.line('38%', 11)}</div></div>`,
+  card: () => `<div class="sk-card">${SK.pic('3/2')}${SK.line('92%', 17)}${SK.line('74%', 17)}${SK.line('40%', 11)}</div>`,
+  lead: () => `<div class="sk-lead"><div class="sk-col">${SK.pic('16/9')}${SK.line('88%', 30)}${SK.line('62%', 30)}${SK.line('100%', 13)}${SK.line('92%', 13)}${SK.line('35%', 11)}</div><div class="sk-side">${SK.row()}${SK.row()}${SK.row()}</div></div>`,
+  cards: n => `<div class="sk-cards">${Array.from({ length: n }, SK.card).join('')}</div>`,
+  head: () => `<div class="sk-head">${SK.line('170px', 26)}${SK.line('120px', 11)}</div>`,
+  table: n => `<div class="sk-table">${Array.from({ length: n }, (_, i) => `<div class="sk-tr">${SK.line('22px', 13)}<span class="sk sk-dot"></span>${SK.line(`${55 + (i * 37) % 30}%`, 13)}${SK.line('28px', 13)}</div>`).join('')}</div>`
+};
+function skeleton(kind, label = 'Carregando notícias…'){
+  const body = {
+    capa: () => `<span class="sk sk-rates"></span>${SK.lead()}${SK.head()}${SK.cards(4)}`,
+    topic: () => `${SK.lead()}${SK.cards(4)}`,
+    edicao: () => `<div class="sk-center">${SK.line('110px', 11)}${SK.line('min(440px,80%)', 36)}${SK.line('min(300px,60%)', 11)}</div>${SK.lead()}${SK.head()}${SK.cards(5)}`,
+    caderno: () => `<span class="sk sk-cover"></span>${SK.head()}${SK.lead()}${SK.head()}${SK.cards(3)}`,
+    table: () => SK.table(10),
+    list: () => `${SK.row()}${SK.row()}${SK.row()}`,
+    mini: () => SK.table(6),
+    reader: () => `<div class="sk-col">${['100%', '96%', '98%', '74%', '', '100%', '93%', '97%', '61%'].map(w => w ? SK.line(w, 15) : '<span class="sk-gap"></span>').join('')}</div>`
+  }[kind] || (() => SK.cards(4));
+  return `<div class="skeleton sk-${kind}" role="status" aria-busy="true"><span class="sr">${esc(label)}</span>${body()}</div>`;
+}
+
 // A capa se monta aos poucos: cada editoria aparece assim que chega
 let frontGen = 0;
 async function renderFront(force){
   const gen = ++frontGen;
-  main.innerHTML = `<div class="loading">Montando a capa…</div>`;
+  main.innerHTML = skeleton('capa', 'Montando a capa…');
   const blocks = CFG.topics.map(t => ({ t, d: null, err: '', pending: true }));
   let tm;
   const paint = () => { clearTimeout(tm); tm = setTimeout(() => { if (route === 'capa' && gen === frontGen) paintFront(blocks); }, 150); };
@@ -460,7 +485,7 @@ function paintFront(blocks){
         ${b.d ? (items => items.length ? `<div class="cards">${items.map(i => storyHTML(i, b.t, 'card')).join('')}</div>` : `<p class="empty">${emptyMsg()}</p>`)(
               b.d.groups ? pickSports({ groups: Object.fromEntries(Object.entries(b.d.groups).map(([k, v]) => [k, filterQ(v.filter(i => !used.has(i.link)))])) })
               : filterQ(b.d.items.filter(i => !used.has(i.link))).sort((x, y) => (!!y.image - !!x.image) || (y.date - x.date)).slice(0, 4).sort((x, y) => y.date - x.date))
-              : b.pending ? '<p class="empty">Carregando…</p>' : errorNote(b.err || '', b.t.id)}
+              : b.pending ? skeleton('list') : errorNote(b.err || '', b.t.id)}
       </section>`).join('')}
     <section class="topic-band" id="capa-timao" style="--c:var(--ink)">${timaoHTML}</section>`;
   setStatus(Math.min(...ok.map(b => b.d.ts)));
@@ -470,7 +495,7 @@ function paintFront(blocks){
 }
 
 async function renderSports(topic, force){
-  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div><div class="loading">Buscando notícias…</div>`;
+  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div>${skeleton(topic.layout === 'almanaque' ? 'caderno' : 'topic')}`;
   let d;
   try { d = await loadSection(topic, force); }
   catch (e) { if (route === topic.id) main.innerHTML = main.firstElementChild.outerHTML + errorNote(e.message, topic.id); }
@@ -535,7 +560,7 @@ const ALM_GUIDE = {
   ]}
 };
 async function renderAlmanac(topic, force){
-  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div><div class="loading">Buscando notícias…</div>`;
+  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div>${skeleton(topic.layout === 'almanaque' ? 'caderno' : 'topic')}`;
   let d;
   try { d = await loadSection(topic, force); }
   catch (e) { if (route === topic.id) main.innerHTML = main.firstElementChild.outerHTML + errorNote(e.message, topic.id); return; }
@@ -574,6 +599,55 @@ async function renderAlmanac(topic, force){
       ${subs.map(section).join('')}
     </div>`;
   setStatus(d.ts);
+}
+
+/* ---------- Abas de grupo (ex.: Jurídico + Política + Economia numa aba só, no estilo do Almanaque) ---------- */
+const GRP_ICONS = {
+  juridico: '<path d="M12 3v18M6 21h12M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0L5 7ZM19 7l-3 6a3 3 0 0 0 6 0l-3-6Z"/>',
+  politica: '<path d="M3 21h18M4 10h16M12 3 4 7.5V10h16V7.5L12 3Z"/><path d="M6.5 10v8M10 10v8M14 10v8M17.5 10v8"/>',
+  economia: '<path d="M4 4v16h16"/><path d="m7 15 4-4 3 3 5-6"/><path d="M15 8h4v4"/>'
+};
+async function renderGroup(g, force){
+  const members = g.members.map(id => CFG.topics.find(t => t.id === id)).filter(Boolean);
+  main.innerHTML = `<div class="sec-head" style="--c:${g.color}"><h2>${esc(g.name)}</h2><span class="meta">${esc(g.kicker)}</span></div>${skeleton('caderno', 'Buscando notícias…')}`;
+  const rs = await Promise.allSettled(members.map(t => loadSection(t, force)));
+  if (route !== g.id) return;
+  const data = members.map((t, i) => ({ t, d: rs[i].status === 'fulfilled' ? rs[i].value : null, err: rs[i].reason?.message || '' }));
+  const icon = id => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${GRP_ICONS[id] || ''}</svg>`;
+  const section = ({ t, d, err }) => {
+    const items = d ? filterQ(d.items).map(i => ({ ...i, areas: areasOf(t, i) })) : [];
+    // assuntos mais frequentes viram atalhos para a página completa já filtrada
+    const counts = {}; for (const i of items) for (const a of i.areas) counts[a] = (counts[a] || 0) + 1;
+    const top = (t.areas || []).filter(a => counts[a.name]).sort((a, b) => counts[b.name] - counts[a.name]).slice(0, 6);
+    const shown = items.map(i => ({ ...i, area: i.areas[0] || '' }));
+    const li = Math.max(0, shown.findIndex(i => i.image));
+    const lead = shown[li], rest = shown.filter((_, k) => k !== li);
+    return `<section class="alm-sec grp-sec" id="g-${esc(t.id)}" style="--c:${t.color}" aria-labelledby="gh-${esc(t.id)}">
+      <header class="alm-head"><span class="alm-ico">${icon(t.id)}</span>
+        <div><h3 id="gh-${esc(t.id)}">${esc(t.name)}</h3><p>${esc(t.kicker)}</p></div>
+        <a class="grp-all" href="#${esc(t.id)}">Ver tudo${items.length ? ` <small>${items.length}</small>` : ''} →</a></header>
+      ${t.indicators ? '<section class="ind-box" id="inds" aria-label="Indicadores econômicos"></section>' : ''}
+      ${top.length ? `<div class="chips areas grp-areas" role="group" aria-label="Assuntos de ${esc(t.name)}">${top.map(a => `<button type="button" data-goarea="${esc(t.id)}|${esc(a.name)}">${esc(a.name)} <small>${counts[a.name]}</small></button>`).join('')}</div>` : ''}
+      ${!d ? errorNote(err, g.id) : !lead ? `<p class="empty">${emptyMsg()}</p>` : `
+        <div class="alm-feat-grid"><div class="alm-lead">${storyHTML(lead, t, 'big', true)}</div>
+          <div class="alm-side">${rest.slice(0, 3).map(i => storyHTML(i, t, 'row')).join('')}</div></div>
+        ${rest.length > 3 ? `<div class="cards alm-cards">${rest.slice(3, 6).map(i => storyHTML(i, t, 'card')).join('')}</div>` : ''}`}
+    </section>`;
+  };
+  const total = data.reduce((n, x) => n + (x.d ? filterQ(x.d.items).length : 0), 0);
+  main.innerHTML = `
+    <div class="almanaque grupo" style="--c:${g.color}">
+      <header class="alm-cover grp-cover">
+        <p class="alm-kick">${esc(g.eyebrow || 'Caderno')}</p>
+        <h2 class="alm-title">${esc(g.name)}</h2>
+        <p class="alm-sub">${esc(g.intro || g.kicker)}</p>
+        <nav class="alm-index" aria-label="Seções de ${esc(g.name)}">${members.map(t => `<a href="#g-${esc(t.id)}" data-alm="g-${esc(t.id)}" style="--c:${t.color}"><span class="alm-ico sm">${icon(t.id)}</span>${esc(t.name)} <small>${data.find(x => x.t === t).d ? filterQ(data.find(x => x.t === t).d.items).length : 0}</small></a>`).join('')}</nav>
+        <p class="alm-meta">${total} notícias${data.some(x => x.d?.stale) ? ' · versão salva' : ''}</p>
+      </header>
+      ${data.map(section).join('')}
+    </div>`;
+  if ($('#inds')) paintIndicators(force);
+  setStatus(Math.min(...data.filter(x => x.d).map(x => x.d.ts)) || Date.now());
 }
 
 /* ---------- subáreas das editorias (filtros no topo da página) ---------- */
@@ -640,14 +714,14 @@ async function paintIndicators(force){
   try { const d = await loadIndicators(force); if ($('#inds')) $('#inds').innerHTML = indicatorsHTML(d); }
   catch { if (!c) box.remove(); }
 }
-setInterval(() => { if (document.visibilityState === 'visible' && route === 'economia') paintIndicators(true); }, 120000);
+setInterval(() => { if (document.visibilityState === 'visible' && (route === 'economia' || (groupOf('economia')?.id === route))) paintIndicators(true); }, 120000);
 
 async function renderTopic(topic, force){
-  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div>${topic.indicators ? '<section class="ind-box" id="inds" aria-label="Indicadores econômicos"></section>' : ''}<div class="loading">Buscando notícias…</div>`;
+  main.innerHTML = `<div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2><span class="meta">${esc(topic.kicker)}</span></div>${topic.indicators ? '<section class="ind-box" id="inds" aria-label="Indicadores econômicos"></section>' : ''}${skeleton('topic')}`;
   if (topic.indicators) paintIndicators(force);
   let d;
   try { d = await loadSection(topic, force); }
-  catch (e) { if (route === topic.id) { $('.loading')?.remove(); main.insertAdjacentHTML('beforeend', errorNote(e.message, topic.id)); } return; }
+  catch (e) { if (route === topic.id) { $('.skeleton')?.remove(); main.insertAdjacentHTML('beforeend', errorNote(e.message, topic.id)); } return; }
   if (route !== topic.id) return;
   paintTopic(topic, d);
 }
@@ -659,7 +733,9 @@ function paintTopic(topic, d){
   let sel = areaSel[topic.id]; if (sel && !counts[sel]) sel = areaSel[topic.id] = '';
   const items = (sel ? all.filter(i => i.areas.includes(sel)) : all).map(i => ({ ...i, area: sel || i.areas[0] || '' }));
   const indBox = $('#inds')?.outerHTML || '';
+  const grp = groupOf(topic.id);
   main.innerHTML = `
+    ${grp ? `<a class="crumb" href="#${esc(grp.id)}">← ${esc(grp.name)}</a>` : ''}
     <div class="sec-head" style="--c:${topic.color}"><h2>${esc(topic.name)}</h2>
       <span class="meta">${esc(topic.kicker)} · ${items.length} notícias${d.stale ? ' · versão salva' : ''}</span></div>
     ${indBox}
@@ -780,8 +856,8 @@ async function renderTables(force, box = tablesBox){
   box.innerHTML = `<div class="sec-head"><h2>Tabelas do Timão</h2><span class="meta">Dados: ESPN</span></div>
     <div class="chips" role="group" aria-label="Campeonato">${CFG.competitions.map(c =>
       `<button type="button" data-comp="${c.id}" aria-pressed="${c.id === activeComp}">${esc(c.name)}</button>`).join('')}</div>
-    <div class="sports"><div id="tblArea"><div class="loading">Carregando tabela…</div></div>
-    <aside id="jogos"><div class="loading">Carregando jogos…</div></aside></div>`;
+    <div class="sports"><div id="tblArea">${skeleton('table', 'Carregando tabela…')}</div>
+    <aside id="jogos">${skeleton('list', 'Carregando jogos…')}</aside></div>`;
   const comp = CFG.competitions.find(c => c.id === activeComp) || CFG.competitions[0];
   const area = box.querySelector('#tblArea'), jogos = box.querySelector('#jogos');
   // Tabela
@@ -901,7 +977,7 @@ async function renderWorld(force){
   const gen = ++worldGen;
   box.innerHTML = `<div class="sec-head"><h2>Outros campeonatos</h2><span class="meta">Em andamento · deslize para o lado · Dados: ESPN</span>
       <span class="w-nav"><button type="button" class="r-btn" data-wscroll="-1" aria-label="Anterior">‹</button><button type="button" class="r-btn" data-wscroll="1" aria-label="Próximo">›</button></span></div>
-    <div class="world" id="worldRow" tabindex="0" aria-label="Tabelas de outros campeonatos">${CFG.world.map(lg => `<article class="wcard wait" data-slot="${esc(lg.id)}"><header><h3>${esc(lg.name)}</h3></header><div class="loading sm">Carregando…</div></article>`).join('')}</div>`;
+    <div class="world" id="worldRow" tabindex="0" aria-label="Tabelas de outros campeonatos">${CFG.world.map(lg => `<article class="wcard wait" data-slot="${esc(lg.id)}"><header><h3>${esc(lg.name)}</h3></header>${skeleton('mini', 'Carregando tabela…')}</article>`).join('')}</div>`;
   const row = box.querySelector('#worldRow');
   // 4 de cada vez, para não disparar 30 pedidos juntos
   const list = [...CFG.world]; let shown = 0;
@@ -1020,7 +1096,7 @@ async function renderEdition(force){
   const fresh = cached && cached.day === today && Date.now() - cached.builtAt < (EDC.refreshMinutes || 120) * 60000;
   if (cached?.lead) { if (String(main.dataset.ed) !== String(cached.builtAt) || !$('.edicao')) paintEdition(cached); }
   else {
-    main.innerHTML = '<div class="loading">Montando a Edição do Dia…</div>';
+    main.innerHTML = skeleton('edicao', 'Montando a Edição do Dia…');
     // primeira vez: monta já com as notícias guardadas no aparelho (se houver) enquanto busca as novas
     const pools = {};
     for (const t of [...CFG.topics, ...(CFG.pools || [])]) pools[t.id] = (t.subs ? t.subs.flatMap(s => (cachedNews(s.id)?.items || []).map(i => ({ ...i, topic: s.id, sub: s.name }))) : (cachedNews(t.id)?.items || []).map(i => ({ ...i, topic: t.id })));
@@ -1244,7 +1320,16 @@ navigator.serviceWorker?.addEventListener('message', e => {
 });
 
 /* ---------- roteamento ---------- */
-const ROUTES = [{ id: 'capa', name: 'Capa' }, { id: 'edicao', name: 'Edição do Dia', color: 'var(--brand)' }, ...CFG.topics];
+/* Abas: editorias de um mesmo grupo (CFG.groups) viram uma aba só, no lugar da primeira delas.
+   As páginas de cada uma continuam existindo (#juridico, #politica, #economia), abertas a partir da aba do grupo. */
+const GROUPS = CFG.groups || [];
+const groupOf = id => GROUPS.find(g => g.members.includes(id));
+const ROUTES = [{ id: 'capa', name: 'Capa' }, { id: 'edicao', name: 'Edição do Dia', color: 'var(--brand)' }];
+for (const t of CFG.topics) {
+  const g = groupOf(t.id);
+  if (!g) ROUTES.push(t);
+  else if (!ROUTES.includes(g)) ROUTES.push(g);
+}
 const HIDDEN = { salvos: 'Baixadas', baixadas: 'Baixadas' };
 // endereços antigos continuam funcionando
 const OLD = { direito: 'juridico', oeste: 'locais', corinthians: 'esportes', motocross: 'esportes', tabelas: 'esportes' };
@@ -1265,7 +1350,7 @@ function go(force = false){
   route = (location.hash.slice(1) || 'capa');
   if (OLD[route]) route = OLD[route];
   if (route === 'baixadas') route = 'salvos';
-  if (!ROUTES.some(r => r.id === route) && !HIDDEN[route]) route = 'capa';
+  if (!ROUTES.some(r => r.id === route) && !CFG.topics.some(t => t.id === route) && !HIDDEN[route]) route = 'capa';
   $('#dlBtn').setAttribute('aria-current', route === 'salvos' ? 'page' : 'false');
   // interface: cabeçalho grande só na Capa; barra inferior marca a aba atual
   document.body.dataset.route = route;
@@ -1273,8 +1358,9 @@ function go(force = false){
     const on = a.dataset.tab === route || (a.dataset.tab === 'secoes' && !['capa', 'edicao', 'salvos'].includes(route));
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  const grp = groupOf(route)?.id;
   document.querySelectorAll('#nav a').forEach(a => {
-    const on = a.dataset.r === route;
+    const on = a.dataset.r === route || a.dataset.r === grp;
     a.toggleAttribute('aria-current', on); if (on) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
   });
   const t = CFG.topics.find(x => x.id === route);
@@ -1284,6 +1370,8 @@ function go(force = false){
   if (route === 'capa') return renderFront(force);
   if (route === 'edicao') return renderEdition(force);
   if (route === 'salvos') return renderSaved();
+  const g = GROUPS.find(x => x.id === route);
+  if (g) return renderGroup(g, force);
   if (t.layout === 'almanaque') return renderAlmanac(t, force);
   if (t.subs) return renderSports(t, force);
   return renderTopic(t, force);
@@ -1316,6 +1404,8 @@ main.addEventListener('click', e => {
   }
   const rt = e.target.closest('[data-retry]');
   if (rt) { go(true); return; }
+  const ga = e.target.closest('[data-goarea]');
+  if (ga) { e.preventDefault(); const [tid, area] = ga.dataset.goarea.split('|'); areaSel[tid] = area; location.hash = '#' + tid; return; }
   const al = e.target.closest('[data-alm]');
   if (al) { e.preventDefault(); document.getElementById(al.dataset.alm)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }
   const shb = e.target.closest('[data-share]');
@@ -1501,7 +1591,7 @@ async function renderReader(it){
   showImg(it.image);
   syncReaderSave();
   fillAside(it, topic);
-  rBody.innerHTML = '<p class="r-wait">Carregando a matéria…</p>';
+  rBody.innerHTML = skeleton('reader', 'Carregando a matéria…');
   reader.scrollTop = 0;
 
   let html = '', extracted = false, got = { page: '', url: resolved.get(it.link) || it.link };
@@ -1509,7 +1599,7 @@ async function renderReader(it){
     await ensureLibs();
     html = bodies.get(it.link) || (await idb.get(it.link))?.html || '';
     if (textLen(html) < 700 || looksCut(html)) {
-      rBody.insertAdjacentHTML('beforeend', '<p class="r-wait">Buscando o texto completo no site do veículo…</p>');
+      rBody.innerHTML = '<p class="r-wait">Buscando o texto completo no site do veículo…</p>' + skeleton('reader', 'Buscando o texto completo…');
       got = await fetchFullArticle(it.link).catch(() => got);
       if (readerItem !== it) return;
       // só aceita a extração se ela trouxe texto de verdade (evita menus e legendas soltas)
@@ -1640,7 +1730,7 @@ async function openShare(it){
     <h3 class="sh-h">Imagem com a marca do Kazetta</h3>
     <div class="chips" role="group" aria-label="Formato">${Object.entries(KZShare.FORMATS).map(([k, f]) => chip('fmt', k, f.name, fmt)).join('')}</div>
     <div class="chips" role="group" aria-label="Modelo">${Object.entries(KZShare.STYLES).map(([k, n]) => chip('sty', k, n, sty)).join('')}</div>
-    <div class="sh-prev"><div class="loading sm">Gerando a imagem…</div></div>
+    <div class="sh-prev"><span class="sk sk-pic sk-share" role="status" aria-label="Gerando a imagem"></span></div>
     <p class="muted sh-note" id="shNote"></p>
     <div class="sh-row">
       <button type="button" class="btn install" id="shImg" disabled>${SHARE_ICON}<span>Compartilhar imagem</span></button>
@@ -1657,7 +1747,7 @@ async function renderCard(){
   const it = shareItem; if (!it) return;
   const gen = ++shareGen;
   const fmt = store.get('shareFmt', 'feed'), sty = store.get('shareStyle', 'classico');
-  const box = $('#shareBody .sh-prev'); box.innerHTML = '<div class="loading sm">Gerando a imagem…</div>';
+  const box = $('#shareBody .sh-prev'); box.innerHTML = '<span class="sk sk-pic sk-share" role="status" aria-label="Gerando a imagem"></span>';
   $('#shImg').disabled = $('#shSave').disabled = true;
   const [photo, logo, logoDark] = await Promise.all([sharePhoto(it.image), brand('brand-mark'), brand('brand-mark-dark')]);
   if (gen !== shareGen || shareItem !== it) return;

@@ -4,8 +4,8 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '3.0.0';
-const NOTES = 'Nova interface: página como folha de jornal sobre a mesa, abas em pílula, barra de navegação embaixo no celular, janelas que sobem de baixo e leitor redesenhado. Todas as funções anteriores continuam.';
+const VERSION = '3.1.0';
+const NOTES = 'Carregamento com tela esqueleto (a página aparece no formato final enquanto as notícias chegam) e nova aba Brasil, que junta Jurídico, Política e Economia no estilo do Almanaque.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar
