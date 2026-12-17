@@ -4,15 +4,15 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '3.1.0';
-const NOTES = 'Carregamento com tela esqueleto (a página aparece no formato final enquanto as notícias chegam) e nova aba Brasil, que junta Jurídico, Política e Economia no estilo do Almanaque.';
+const VERSION = '3.3.0';
+const NOTES = 'O quadro "Mudou na lei" agora mostra os artigos que mudaram: pelo texto oficial no Planalto (nova redação, incluídos e revogados) ou, sem ele, os artigos citados na notícia.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar
 const STATIC_CACHE = 'kazetta-static';
 const OFFLINE_CACHE = 'kazetta-offline'; // fotos das matérias baixadas (o app grava aqui)
 const SHELL = [
-  './', './index.html', './css/styles.css', './css/ui.css', './js/config.js', './js/game.js', './js/fx.js', './js/edition.js', './js/share.js', './js/app.js', './manifest.webmanifest',
+  './', './index.html', './css/styles.css', './css/ui.css', './js/config.js', './js/game.js', './js/fx.js', './js/edition.js', './js/lei.js', './js/share.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
   './icons/brand-mark.webp', './icons/brand-mark-dark.webp', './icons/brand-head.webp', './icons/brand-head-dark.webp', './icons/favicon-32.png', './icons/favicon-64.png',
   './js/vendor/purify.min.js', './js/vendor/readability.js'

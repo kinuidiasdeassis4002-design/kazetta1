@@ -133,3 +133,49 @@ Playwright/Chromium, em Windows 1366 px e iPhone 393 px, com fontes simuladas:
   - Edição do Dia, Capa, notificações e links antigos não mudam.
   - Configuração em `groups` (`js/config.js`). Para separar de novo, basta apagar o grupo.
 - **Testes:** esqueleto visível na primeira abertura; abas (Capa, Edição do Dia, Brasil, Esportes, Locais, Cultura, Tecnologia, Almanaque); grade de Seções; página Brasil com as 3 seções e os indicadores; atalho de assunto abre a editoria filtrada; volta para Brasil; Edição e leitor funcionando. Feito em computador e iPhone, claro e escuro, sem erros.
+
+---
+
+# 3.2.0 — Mudou na lei e tamanho do texto
+- **Mudou na lei** (Edição do Dia, entre Destaques e Panorama):
+  - **O que entra:** notícias de Jurídico, Política, Economia e Sociedade das últimas 24 h que falam de sanção, veto (e derrubada de veto), promulgação, emenda constitucional, medida provisória, decreto, regulamentação, publicação no Diário Oficial ou início de vigência. Projetos apenas aprovados ou em debate ficam de fora.
+  - **Sem repetição:** a mesma lei noticiada por vários veículos vira um item, com o veículo mais confiável.
+  - **Sem novidade:** se não houver mudança no dia, o quadro avisa e mostra até 2 mudanças dos últimos 3 dias, marcadas como "mais recentes".
+  - **Texto oficial:** o quadro avisa que são notícias e aponta para normas.leg.br e para o Diário Oficial da União.
+  - **Fonte extra:** nova busca no Google Notícias em Jurídico (só via Vercel).
+- **Edição salva:** o formato da edição passou para a versão 2. Uma edição antiga é remontada na primeira abertura, e o quadro da lei se atualiza mesmo quando a manchete não muda.
+- **Tamanho do texto:**
+  - **Níveis:** 4 (100%, 112%, 125% e 140%), em Ajustes ou pelo botão Aa do leitor, que passa de um tamanho para o seguinte.
+  - **Como funciona:** usa `zoom` em CSS, que amplia texto, fotos e espaços por igual, sem quebrar o layout.
+  - **Onde fica salvo:** em `kz:fontScale`, aplicado antes de a página aparecer.
+- **Testes:**
+  - O quadro aparece com sanção e veto corretamente classificados e abre a matéria no leitor.
+  - O botão Aa muda o tamanho sem rolagem lateral.
+  - O tamanho Máximo é mantido após recarregar, sem rolagem lateral (computador 1366 px e iPhone 393 px).
+  - Testado nos modos claro e escuro, sem erros.
+- **Limitações:**
+  - A identificação de mudança na lei lê só o título, então pode deixar passar ou incluir algo errado.
+  - Não há uma lista oficial de leis do dia ligada ao app. A API de normas do Senado não pôde ser testada nesta sessão, por isso não foi usada.
+  - O `zoom` exige navegadores recentes (Safari, Chrome e Edge atuais; Firefox 126 ou mais novo).
+
+---
+
+# 3.3.0 — Artigos que mudaram
+- **Novo arquivo** `js/lei.js` (`KZLei`), com funções puras que:
+  - identificam a norma citada (lei, lei complementar, decreto, MP ou emenda) e montam o endereço oficial no Planalto;
+  - leem o texto oficial e separam, por lei alterada, os artigos com **nova redação**, **incluídos**, **alterados** e **revogados**. Trechos riscados (redação antiga) são ignorados.
+  - Há um dicionário com os nomes das leis mais comuns (Código Penal, CPP, CLT, Código Civil, ECA, Maria da Penha etc.).
+- **Na Edição do Dia** (`lawArticles` em `app.js`), para até 4 itens do "Mudou na lei":
+  1. Lê a matéria (o trecho do feed ou, pela Vercel, a matéria inteira) e descobre o número da norma.
+  2. Busca o texto no Planalto pelo proxy e só usa o resultado se o número da norma conferir.
+  3. Sem texto oficial, mostra os artigos citados na notícia, avisando para conferir no texto oficial. Se a notícia não citar artigos, o quadro diz isso.
+  - O resultado fica guardado no aparelho e aparece sem internet.
+- **Testes** (computador e iPhone, claro e escuro, Planalto e matérias simulados):
+  - Uma lei que altera o Código Penal (nova redação e inclusão), a Lei Maria da Penha e revoga um artigo da Lei dos Juizados foi lida corretamente.
+  - Uma notícia de veto sem número de lei mostrou os artigos citados na matéria.
+  - O quadro continua igual sem internet, sem erros.
+- **Limitações:**
+  - Depende da Vercel: sem o proxy, só aparecem os artigos citados no trecho do feed.
+  - O endereço do Planalto é montado pelo padrão das pastas. Normas fora desse padrão, ou ainda não publicadas no site, ficam sem texto oficial.
+  - A leitura do texto oficial cobre a forma comum das leis de alteração ("passa a vigorar com a seguinte redação", "acrescido do seguinte art.", "Fica revogado"). Redações incomuns podem ficar incompletas; o link para a norma está sempre lá.
+  - Vetos derrubados não têm texto próprio no Planalto. Para eles, só os artigos citados na notícia.

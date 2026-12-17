@@ -249,3 +249,45 @@ main > .sec-head:first-child,main > .loading:first-child{margin-top:18px}
   text-decoration:none;font-weight:700;font-size:14px;color:var(--muted)}
 .crumb:hover{color:var(--ink)}
 .crumb + .sec-head{margin-top:10px}
+
+/* ---------- Tamanho do texto (Ajustes ou botão Aa do leitor) ----------
+   zoom amplia texto, fotos e espaços por igual, sem desmontar o layout. */
+html[data-fs] main,html[data-fs] #reader .r-art{zoom:var(--fs)}
+html[data-fs] main{max-width:calc(var(--max) / var(--fs))}
+@media (max-width:760px){html[data-fs] main{width:auto;margin-left:calc(8px / var(--fs));margin-right:calc(8px / var(--fs))}}
+.seg4{grid-template-columns:repeat(4,1fr)}
+.seg4 .seg-o span{font-weight:700}
+.cfg-fs-demo{font-family:var(--serif);color:var(--ink)!important;margin-top:10px!important}
+#rFont .aa{font:700 18px/1 var(--serif);letter-spacing:-.02em}
+#rFont .aa small{font-size:13px}
+
+/* ---------- Edição do Dia: Mudou na lei ---------- */
+.ed-law{margin:26px 0 0;padding:18px clamp(14px,2.4vw,26px) 14px;border-radius:var(--r-box);background:var(--paper);
+  box-shadow:inset 0 3px 0 #8a1c2b}
+.ed-law header{display:flex;gap:14px;align-items:flex-start}
+.law-mark{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#8a1c2b;color:#fff;font:700 24px/1 var(--display)}
+.ed-law h3{margin:0;font:700 24px var(--display)}
+.ed-law header p{margin:2px 0 0;color:var(--muted);font-size:15px}
+.law-sub{margin:14px 0 0;font-size:14px;color:var(--muted)}
+.law-list{list-style:none;margin:10px 0 0;padding:0;counter-reset:law}
+.law-list > li{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--rule)}
+.law-kind{font:700 12px var(--sans);text-transform:uppercase;letter-spacing:.05em;color:#8a1c2b;background:color-mix(in srgb,#8a1c2b 10%,var(--bg));
+  padding:4px 8px;border-radius:var(--r-full);white-space:nowrap}
+.law-t{font:700 18px/1.3 var(--serif);text-decoration:none}
+.law-t:hover{text-decoration:underline}
+.law-src{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.law-src b{color:var(--ink)}
+.law-foot{margin:12px 0 0;font-size:13px;color:var(--muted);border-top:1px solid var(--rule);padding-top:10px}
+:root[data-theme=dark] .law-kind{color:#f0a0ab}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .law-kind{color:#f0a0ab}}
+@media (max-width:520px){.law-list > li{grid-template-columns:1fr}.law-kind{justify-self:start}}
+
+/* Artigos que mudaram (dentro de cada item do "Mudou na lei") */
+.law-arts{margin:10px 0 2px;padding:10px 12px;border-radius:var(--r-el);background:var(--bg);border:1px solid var(--rule)}
+.law-arts-h{margin:0 0 6px;font:700 14px var(--serif);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.law-arts-h span{font-weight:400;font-size:12px;color:var(--muted)}
+.law-arts ul{margin:0;padding-left:18px;font-size:15px;line-height:1.45}
+.law-arts li{margin:3px 0}
+.law-arts li b{font-weight:700}
+.law-link{display:inline-block;margin-top:8px;font-size:14px;font-weight:700}
+.law-none{margin:6px 0 0;font-size:13px;color:var(--muted);font-style:italic}

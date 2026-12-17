@@ -1024,7 +1024,9 @@ async function buildEdition(force){
   const dek = async (it, n) => { const h = bodies.get(it.link) || (await idb.get(it.link))?.html || ''; return excerpt(h, n, it.title); };
   sel.lead.dek = await dek(sel.lead, 300);
   for (const h of sel.highlights) h.dek = await dek(h, 140);
-  const ed = { v: 1, day: window.KZEdition.dayKey(), builtAt: Date.now(), ...sel };
+  // artigos alterados de cada mudança na lei (até 4), já guardados para abrir sem internet
+  if (sel.laws) await Promise.all([...sel.laws.day, ...sel.laws.earlier].slice(0, 4).map(async l => { try { l.arts = await lawArticles(l); } catch {} }));
+  const ed = { v: 2, day: window.KZEdition.dayKey(), builtAt: Date.now(), ...sel };
   // fotos da edição guardadas no aparelho (substitui as da edição anterior)
   try {
     const imgs = [sel.lead, ...sel.highlights, ...sel.regional, ...sel.sports].map(i => i.image).filter(isImg).slice(0, 14);
@@ -1075,6 +1077,8 @@ function paintEdition(ed, note = ''){
       <div class="ed-hl-grid">${ed.highlights.map(h => { const t = T(h.topic || h.section); const it = edItem(h);
         return `<div class="ed-hl-item" style="--c:${t.color}"><p class="kicker" style="--c:${t.color}">${esc(t.name)}</p>${storyHTML(it, t, 'card', !!h.dek)}</div>`; }).join('')}</div></section>` : ''}
 
+    ${lawsHTML(ed)}
+
     <section class="ed-pan" aria-label="Panorama nacional"><h3 class="ed-h ed-h-main">Panorama nacional</h3>
       <div class="ed-cols">${ed.panorama.map(p => block(p.name, T(p.id).color || '#444', p.items, `Sem destaques de ${p.name.toLowerCase()} nesta edição.`, CFG.topics.some(t => t.id === p.id) ? p.id : '')).join('')}</div></section>
 
@@ -1088,12 +1092,81 @@ function paintEdition(ed, note = ''){
   </article>`;
   setStatus(ed.builtAt);
 }
+/* Artigos que mudaram: texto oficial no Planalto (via proxy) ou, sem ele, os artigos citados na notícia */
+const htmlText = html => {
+  const d = new DOMParser().parseFromString(String(html || '').replace(/<(br|\/p|\/div|\/h\d|\/li|\/tr|\/blockquote)[^>]*>/gi, '$&\n'), 'text/html');
+  d.querySelectorAll('script,style,strike,s,del').forEach(n => n.remove());   // no Planalto, riscado = redação revogada
+  return (d.body?.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n');
+};
+async function lawArticles(it){
+  const key = 'lei:' + it.link, c = store.get(key, null);
+  if (c && (c.official || Date.now() - c.ts < 6 * 3600e3)) return c;
+  let bodyText = htmlText(bodies.get(it.link) || (await idb.get(it.link))?.html || '');
+  let ref = window.KZLei.lawRef(it.title + '\n' + bodyText, it.date);
+  const proxy = await probeProxy();
+  // o feed traz só o começo da matéria: sem número da lei, lê a matéria inteira
+  if (proxy && (!ref || bodyText.length < 1500 || !window.KZLei.citedArticles(bodyText).length)) {
+    try { const got = await fetchFullArticle(it.link); if (got.html) { bodyText = htmlText(got.html); ref = window.KZLei.lawRef(it.title + '\n' + bodyText, it.date) || ref; } } catch {}
+  }
+  const out = { ts: Date.now(), ref: ref?.label || '', url: '', official: null, cited: window.KZLei.citedArticles(bodyText) };
+  if (ref && proxy && ['lei', 'lcp', 'mpv', 'decreto', 'emc'].includes(ref.kind)) {
+    const url = window.KZLei.planaltoUrl(ref);
+    try {
+      const r = await fetch('api/proxy?mode=article&url=' + encodeURIComponent(url), { signal: timeout(15000) });
+      if (r.ok) {
+        const buf = await r.arrayBuffer();
+        const head = new TextDecoder('latin1').decode(buf.slice(0, 2000));
+        const cs = (r.headers.get('content-type') || '').match(/charset=([\w-]+)/i)?.[1] || head.match(/charset=["']?([\w-]+)/i)?.[1] || 'windows-1252';
+        let text = ''; try { text = htmlText(new TextDecoder(cs).decode(buf)); } catch { text = htmlText(new TextDecoder().decode(buf)); }
+        // confere se é mesmo a norma certa antes de usar (número aparece no título do ato)
+        const n = ref.num.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        if (new RegExp(`N[ºo°.]*\\s*(${n}|${ref.num})\\b`, 'i').test(text.slice(0, 3000))) {
+          out.url = url;
+          out.official = window.KZLei.officialChanges(text);
+        }
+      }
+    } catch {}
+  }
+  if (out.official || !proxy || !ref) store.set(key, out);
+  return out;
+}
+const artsTxt = (arts, action) => {
+  if (!arts.length) return action === 'revogado' ? 'dispositivos revogados' : 'alterações no texto';
+  const list = arts.length > 1 ? `arts. ${arts.slice(0, -1).join(', ')} e ${arts.at(-1)}` : `art. ${arts[0]}`;
+  return { 'nova redação': `nova redação do ${list}`, acrescentado: `incluído${arts.length > 1 ? 's os' : ' o'} ${list}`, revogado: `revogado${arts.length > 1 ? 's os' : ' o'} ${list}`, alterado: `alterado${arts.length > 1 ? 's os' : ' o'} ${list}` }[action] || list;
+};
+function lawArtsHTML(a){
+  if (!a) return '';
+  if (a.official?.length) return `<div class="law-arts"><p class="law-arts-h">Artigos que mudaram <span>texto oficial${a.ref ? ' · ' + esc(a.ref) : ''}</span></p>
+    <ul>${a.official.map(c => `<li><b>${esc(c.law)}</b>: ${esc(artsTxt(c.arts, c.action))}</li>`).join('')}</ul>
+    <a class="law-link" href="${esc(a.url)}" target="_blank" rel="noopener">Ler a norma no Planalto ↗</a></div>`;
+  if (a.official && a.url) return `<div class="law-arts"><p class="law-arts-h">${esc(a.ref)} <span>texto oficial</span></p><p class="law-none">A norma não altera artigos de outras leis (é uma lei nova ou autônoma).</p><a class="law-link" href="${esc(a.url)}" target="_blank" rel="noopener">Ler a norma no Planalto ↗</a></div>`;
+  if (a.cited.length) return `<div class="law-arts"><p class="law-arts-h">Artigos citados na notícia <span>confira no texto oficial</span></p><ul>${a.cited.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  return `<p class="law-none">${a.ref ? esc(a.ref) + ': ' : ''}a notícia não informa quais artigos mudaram.</p>`;
+}
+
+/* "Mudou na lei": leis sancionadas, vetos, promulgações, MPs e decretos noticiados no último dia */
+function lawsHTML(ed){
+  const L = ed.laws; if (!L) return '';
+  const list = L.day.length ? L.day : L.earlier;
+  const hm = d => fmtDate(d, Date.now() - d < 24 * 3600e3 ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const row = it => { const x = edItem(it); itemIndex.set(x.link, x);
+    return `<li><span class="law-kind">${esc(it.kind)}</span>
+      <div><a class="law-t" href="${esc(x.link)}" data-open="${esc(x.link)}">${esc(x.title)}</a>
+      <p class="law-src"><b>${esc(x.source || hostName(x.link))}</b> · ${esc(hm(x.date))}${it.sources > 1 ? ` · noticiado por ${it.sources} veículos` : ''}</p>${lawArtsHTML(it.arts)}</div></li>`; };
+  return `<section class="ed-law" aria-labelledby="lawH">
+    <header><span class="law-mark" aria-hidden="true">§</span><div><h3 id="lawH">Mudou na lei</h3>
+      <p>${L.day.length ? 'Sanções, vetos, promulgações, medidas provisórias e decretos noticiados nas últimas 24 horas.' : 'Nenhuma mudança na lei foi noticiada pelas fontes do Kazetta nas últimas 24 horas.'}</p></div></header>
+    ${list.length ? `${!L.day.length ? '<p class="law-sub">Mais recentes (até 3 dias):</p>' : ''}<ol class="law-list">${list.map(row).join('')}</ol>` : ''}
+    <p class="law-foot">São notícias sobre a mudança, não o texto da lei. Confira a redação oficial em <a href="https://normas.leg.br" target="_blank" rel="noopener">normas.leg.br</a> ou no <a href="https://www.in.gov.br/leiturajornal" target="_blank" rel="noopener">Diário Oficial da União</a>.</p>
+  </section>`;
+}
 let edGen = 0;
 async function renderEdition(force){
   const gen = ++edGen;
   const cached = store.get('edicao', null);
   const today = window.KZEdition.dayKey();
-  const fresh = cached && cached.day === today && Date.now() - cached.builtAt < (EDC.refreshMinutes || 120) * 60000;
+  const fresh = cached && cached.v >= 2 && cached.day === today && Date.now() - cached.builtAt < (EDC.refreshMinutes || 120) * 60000;
   if (cached?.lead) { if (String(main.dataset.ed) !== String(cached.builtAt) || !$('.edicao')) paintEdition(cached); }
   else {
     main.innerHTML = skeleton('edicao', 'Montando a Edição do Dia…');
@@ -1110,9 +1183,13 @@ async function renderEdition(force){
     if (gen !== edGen) return;
     if (!ed) { if (!cached) main.innerHTML = '<p class="empty">Ainda não há notícias suficientes das últimas 24 horas para montar a Edição do Dia.</p>'; return; }
     const sameDay = cached?.day === ed.day;
-    if (cached && sameDay && !window.KZEdition.changed(cached, ed)) {
+    if (cached && sameDay && cached.v >= 2 && !window.KZEdition.changed(cached, ed)) {
       // nada importante mudou: mantém a edição na tela, só renova a data de montagem
-      store.set('edicao', { ...cached, builtAt: ed.builtAt, total: ed.total }); return;
+      // o quadro "Mudou na lei" acompanha as novidades mesmo sem trocar a edição
+      const next = { ...cached, builtAt: ed.builtAt, total: ed.total, laws: ed.laws };
+      store.set('edicao', next);
+      if (route === 'edicao' && $('.ed-law')) $('.ed-law').outerHTML = lawsHTML(next);
+      return;
     }
     store.set('edicao', ed);
     if (route !== 'edicao') return;
@@ -1125,12 +1202,26 @@ async function renderEdition(force){
   }
 }
 
+/* ---------- tamanho do texto ---------- */
+const FONT_LABELS = [[1, 'Normal'], [1.12, 'Grande'], [1.25, 'Maior'], [1.4, 'Máximo']];
+function setFont(v){
+  store.set('fontScale', v);
+  window.KZFont?.apply(v);
+}
+// botão "Aa" do leitor: passa para o próximo tamanho (e volta ao normal depois do máximo)
+$('#rFont').addEventListener('click', () => {
+  const sizes = FONT_LABELS.map(x => x[0]), cur = window.KZFont?.get() || 1;
+  const next = sizes[(sizes.indexOf(cur) + 1) % sizes.length];
+  setFont(next);
+  toast('Texto: ' + FONT_LABELS.find(x => x[0] === next)[1]);
+});
+
 /* ---------- configurações ---------- */
 let serieA = null;
 async function openCfg(){
   const dlg = $('#cfg'), box = $('#cfgBody');
   dlg.hidden = false; document.body.classList.add('noscroll');
-  const theme = window.KZTheme?.get() || 'auto', team = prefs.team;
+  const theme = window.KZTheme?.get() || 'auto', team = prefs.team, fs = window.KZFont?.get() || 1;
   const radio = (v, label) => `<label class="seg-o"><input type="radio" name="theme" value="${v}" ${theme === v ? 'checked' : ''}><span>${label}</span></label>`;
   const srcList = CFG.topics.map(t => {
     const fs = (t.subs ? t.subs.flatMap(s => s.feeds || []) : t.feeds || []).map(f => f.name);
@@ -1141,6 +1232,9 @@ async function openCfg(){
     <section class="cfg-sec"><h3>Aparência</h3>
       <div class="seg" role="radiogroup" aria-label="Tema">${radio('auto', 'Automático')}${radio('light', 'Claro')}${radio('dark', 'Escuro')}</div>
       <p class="muted">Automático acompanha o modo claro/escuro do aparelho.</p></section>
+    <section class="cfg-sec"><h3>Tamanho do texto</h3>
+      <div class="seg seg4" role="radiogroup" aria-label="Tamanho do texto">${FONT_LABELS.map(([v, l], i) => `<label class="seg-o"><input type="radio" name="fs" value="${v}" ${fs === v ? 'checked' : ''}><span style="font-size:${15 + i * 2}px">${l}</span></label>`).join('')}</div>
+      <p class="muted cfg-fs-demo" style="font-size:${17 * fs}px">Assim fica o texto das notícias.</p></section>
     <section class="cfg-sec"><h3>Time do coração</h3>
       <label class="sel"><span class="sr">Time da Série A</span><select id="cfgTeam"><option value="">Só o Corinthians (padrão)</option>
         ${team ? `<option value="${esc(team.id)}" selected>${esc(team.name)}</option>` : ''}</select></label>
@@ -1154,6 +1248,9 @@ async function openCfg(){
     <section class="cfg-sec"><details><summary>Fontes de cada editoria</summary><ul class="cfg-src">${srcList}</ul>
       <p class="muted">As buscas do Google Notícias (incluindo Migalhas e CNN Esportes) só funcionam com o app publicado na Vercel.</p></details></section>`;
   $('#cfgClose').focus();
+  box.querySelectorAll('input[name=fs]').forEach(r => r.addEventListener('change', () => {
+    setFont(+r.value); $('.cfg-fs-demo').style.fontSize = (17 * +r.value) + 'px';
+  }));
   box.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => {
     store.set('theme', r.value); window.KZTheme?.apply(r.value);
   }));
@@ -1493,12 +1590,19 @@ $('#checkUpd').addEventListener('click', checkNow);
 let readSet = new Set(store.get('read', []));
 const markRead = link => { readSet.add(link); store.set('read', [...readSet].slice(-500)); };
 
-const loadScript = src => new Promise((res, rej) => {
-  if (document.querySelector(`script[src="${src}"]`)) return res();
-  const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('Falha ao carregar ' + src));
-  document.head.appendChild(el);
-});
-const ensureLibs = () => (window.Readability && window.DOMPurify) ? Promise.resolve() : Promise.all([loadScript('js/vendor/purify.min.js'), loadScript('js/vendor/readability.js')]);
+// cada script é carregado uma vez só; chamadas simultâneas esperam o mesmo carregamento
+const scriptLoads = new Map();
+const loadScript = src => {
+  if (scriptLoads.has(src)) return scriptLoads.get(src);
+  const p = new Promise((res, rej) => {
+    const el = document.createElement('script'); el.src = src; el.onload = res;
+    el.onerror = () => { scriptLoads.delete(src); el.remove(); rej(new Error('Falha ao carregar ' + src)); };
+    document.head.appendChild(el);
+  });
+  scriptLoads.set(src, p);
+  return p;
+};
+const ensureLibs = () => Promise.all([window.DOMPurify || loadScript('js/vendor/purify.min.js'), window.Readability || loadScript('js/vendor/readability.js')]);
 const textLen = html => { const d = document.createElement('div'); d.innerHTML = html || ''; return d.textContent.trim().length; };
 const looksCut = html => /\[(…|\.\.\.)\]|continue lendo|leia mais|read more|\[&#8230;\]|…\s*$/i.test((html || '').slice(-400));
 
