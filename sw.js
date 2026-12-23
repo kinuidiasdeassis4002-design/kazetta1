@@ -4,8 +4,8 @@
    - Casca do app (HTML, CSS, JS, ícones): servida do cache, sempre a mesma versão inteira
    - Notícias e dados esportivos: rede primeiro, cache se estiver offline
    - Escudos: cache com atualização em segundo plano */
-const VERSION = '3.3.0';
-const NOTES = 'O quadro "Mudou na lei" agora mostra os artigos que mudaram: pelo texto oficial no Planalto (nova redação, incluídos e revogados) ou, sem ele, os artigos citados na notícia.';
+const VERSION = '3.4.0';
+const NOTES = 'Nova aba Fim de semana: às segundas, as principais notícias de sábado e domingo; na terça ela some sozinha.';
 
 const SHELL_CACHE = 'kazetta-shell-' + VERSION;
 const DATA_CACHE = 'kazetta-data';      // não depende da versão: notícias salvas offline continuam após atualizar
@@ -94,7 +94,8 @@ self.addEventListener('fetch', e => {
   // fotos de outros sites: usa a cópia baixada, se houver; senão busca na internet
   if (url.origin !== location.origin) {
     if (req.destination === 'image') e.respondWith(caches.open(OFFLINE_CACHE).then(c => c.match(req.url))
-      .then(hit => hit || caches.open(EDITION_CACHE).then(c => c.match(req.url))).then(hit => hit || fetch(req)));
+      .then(hit => hit || caches.open(EDITION_CACHE).then(c => c.match(req.url)))
+      .then(hit => hit || caches.open('kazetta-fds').then(c => c.match(req.url))).then(hit => hit || fetch(req)));
     return;
   }
   // Página: sempre a da versão instalada (HTML e JS da mesma versão, nunca misturados)

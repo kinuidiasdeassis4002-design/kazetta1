@@ -1216,6 +1216,108 @@ $('#rFont').addEventListener('click', () => {
   toast('Texto: ' + FONT_LABELS.find(x => x[0] === next)[1]);
 });
 
+/* ---------- Fim de semana: só às segundas, com as principais notícias de sábado e domingo; some na terça ---------- */
+const FDS_CACHE = 'kazetta-fds';
+const isMonday = (d = new Date()) => d.getDay() === 1;
+// sábado 00:00 até segunda 00:00 (hora do aparelho), da semana desta segunda
+function weekendRange(d = new Date()){
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const sat = new Date(mon); sat.setDate(mon.getDate() - 2);
+  return [sat.getTime(), mon.getTime()];
+}
+// fora da segunda, apaga o resumo guardado e as fotos dele
+function purgeWeekend(){
+  if (isMonday()) return;
+  try { if (localStorage.getItem('kz:fds')) localStorage.removeItem('kz:fds'); } catch {}
+  try { caches.delete(FDS_CACHE); } catch {}
+}
+function syncWeekendNav(){
+  const on = isMonday();
+  document.querySelectorAll('[href="#fds"]').forEach(a => { if (!a.closest('#fdsBar')) a.hidden = !on; });
+  const bar = $('#fdsBar'); if (bar) bar.hidden = !(on && route === 'capa');
+}
+async function buildWeekend(force){
+  const pools = await edPools(force);
+  const range = weekendRange();
+  const sel = window.KZEdition.build(pools, { range, credibility: EDC.credibility, topicWeight: EDC.topicWeight });
+  if (!sel.lead) return null;
+  const dek = async (it, n) => { const h = bodies.get(it.link) || (await idb.get(it.link))?.html || ''; return excerpt(h, n, it.title); };
+  sel.lead.dek = await dek(sel.lead, 300);
+  for (const h of sel.highlights) h.dek = await dek(h, 140);
+  // Cultura, Tecnologia e Almanaque juntos numa coluna "Para ler com calma"
+  const calm = sel.rest.filter(i => ['cultura', 'tecnologia', 'almanaque'].includes(i.section)).slice(0, 4);
+  const fds = { v: 1, monday: window.KZEdition.dayKey(), range, builtAt: Date.now(), lead: sel.lead, highlights: sel.highlights,
+    panorama: sel.panorama, regional: sel.regional, sports: sel.sports, calm, total: sel.total };
+  try {
+    const imgs = [sel.lead, ...sel.highlights].map(i => i.image).filter(isImg).slice(0, 8);
+    await caches.delete(FDS_CACHE); const c = await caches.open(FDS_CACHE);
+    Promise.all(imgs.map(u => fetch(u, { mode: 'no-cors', referrerPolicy: 'no-referrer' }).then(r => c.put(u, r)).catch(() => {})));
+  } catch {}
+  return fds;
+}
+function paintWeekend(w){
+  const T = id => topicById(id) || CFG.topics.find(t => t.id === id) || { name: '', color: 'var(--ink)' };
+  const lead = edItem(w.lead), lt = T(lead.section);
+  itemIndex.set(lead.link, lead);
+  const [sat, mon] = w.range, sun = new Date(mon - 86400e3);
+  const fmtD = d => new Date(d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+  const when = d => fmtDate(d, { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  const list = items => items.map(i => storyHTML(edItem(i), T(i.topic || i.section), 'row')).join('');
+  const block = (title, color, items, emptyTxt, href) => `<section class="ed-col" style="--c:${color}"><h3 class="ed-h">${esc(title)}${href ? ` <a class="more" href="#${href}">→</a>` : ''}</h3>
+    ${items.length ? list(items) : `<p class="empty ed-none">${esc(emptyTxt)}</p>`}</section>`;
+  main.innerHTML = `
+  <article class="edicao fds" aria-label="Resumo do fim de semana">
+    <header class="ed-head">
+      <p class="ed-name">Resumo do fim de semana</p>
+      <h2 class="ed-date">Sábado e domingo, ${esc(new Date(sat).getMonth() === sun.getMonth() ? `${new Date(sat).getDate()} e ${fmtD(sun)}` : `${fmtD(sat)} e ${fmtD(sun)}`)}</h2>
+      <p class="ed-meta">Montado às ${esc(new Date(w.builtAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))} · ${w.total} assuntos do fim de semana
+        · <button type="button" class="linkbtn" id="fdsRebuild">Montar de novo</button></p>
+      <p class="fds-note">Disponível só hoje: esta aba some na terça-feira.</p>
+    </header>
+    <section class="ed-lead" style="--c:${lt.color}">
+      ${lead.image ? `<a class="ed-pic" href="${esc(lead.link)}" data-open="${esc(lead.link)}" tabindex="-1" aria-hidden="true"><img src="${esc(lead.image)}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.ed-pic').remove()"></a>` : ''}
+      <div class="ed-lead-txt">
+        <p class="kicker" style="--c:${lt.color}">${esc(lt.name || 'Manchete')}</p>
+        <h2 class="ed-title"><a href="${esc(lead.link)}">${esc(lead.title)}</a></h2>
+        ${lead.dek ? `<p class="dek">${esc(lead.dek)}</p>` : ''}
+        <p class="src"><b>${esc(lead.source || hostName(lead.link))}</b><span>·</span><time datetime="${new Date(lead.date).toISOString()}">${esc(when(lead.date))}</time></p>
+        <p class="ed-actions"><a class="btn" href="${esc(lead.link)}" data-open="${esc(lead.link)}">Ler a matéria completa</a>
+          <button type="button" class="btn" data-share="${esc(lead.link)}">${SHARE_ICON}<span>Compartilhar</span></button></p>
+      </div>
+    </section>
+    ${w.highlights.length ? `<section class="ed-hl" aria-label="Destaques do fim de semana"><h3 class="ed-h ed-h-main">Destaques do fim de semana</h3>
+      <div class="ed-hl-grid">${w.highlights.map(h => { const t = T(h.topic || h.section); const it = edItem(h);
+        return `<div class="ed-hl-item" style="--c:${t.color}"><p class="kicker" style="--c:${t.color}">${esc(t.name)}</p>${storyHTML(it, t, 'card', !!h.dek)}</div>`; }).join('')}</div></section>` : ''}
+    <section class="ed-pan" aria-label="O que aconteceu no Brasil"><h3 class="ed-h ed-h-main">No Brasil</h3>
+      <div class="ed-cols">${w.panorama.map(p => block(p.name, T(p.id).color || '#444', p.items, `Sem destaques de ${p.name.toLowerCase()} no fim de semana.`, CFG.topics.some(t => t.id === p.id) ? p.id : '')).join('')}</div></section>
+    <div class="ed-cols fds-three">
+      ${block('Barreiras e Oeste da Bahia', T('locais').color, w.regional, 'Sem notícias da região no fim de semana.', 'locais')}
+      ${block('Esportes', T('esportes').color, w.sports, 'Sem destaques esportivos no fim de semana.', 'esportes')}
+      ${block('Para ler com calma', T('almanaque').color || '#2f6b4f', w.calm, 'Nada de cultura, tecnologia ou Almanaque no fim de semana.', '')}
+    </div>
+    <p class="ed-foot">Seleção automática das notícias publicadas entre sábado e domingo, com os mesmos critérios da Edição do Dia. Cada notícia leva ao veículo que a publicou.</p>
+  </article>`;
+  setStatus(w.builtAt);
+}
+let fdsGen = 0;
+async function renderWeekend(force){
+  const gen = ++fdsGen;
+  if (!isMonday()) { purgeWeekend(); location.replace('#capa'); return; }
+  const today = window.KZEdition.dayKey();
+  let w = store.get('fds', null);
+  if (w && w.monday !== today) { store.set('fds', null); w = null; }
+  if (w?.lead) paintWeekend(w); else main.innerHTML = skeleton('edicao', 'Montando o resumo do fim de semana…');
+  if (w && !force && Date.now() - w.builtAt < 2 * 3600e3) return;
+  if (!navigator.onLine && w) return;
+  try {
+    const nw = await buildWeekend(force);
+    if (gen !== fdsGen || route !== 'fds') return;
+    if (!nw) { if (!w) main.innerHTML = `<p class="empty">Não há notícias suficientes de sábado e domingo guardadas para montar o resumo. Os sites mantêm poucas notícias no feed; abra o Kazetta no fim de semana para guardar mais.</p>`; return; }
+    store.set('fds', nw);
+    if (!w || window.scrollY < 300 || force) paintWeekend(nw); // não troca a página no meio da leitura
+  } catch (e) { if (gen === fdsGen && !w) main.innerHTML = errorNote(e.message, 'fds'); }
+}
+
 /* ---------- configurações ---------- */
 let serieA = null;
 async function openCfg(){
@@ -1421,7 +1523,7 @@ navigator.serviceWorker?.addEventListener('message', e => {
    As páginas de cada uma continuam existindo (#juridico, #politica, #economia), abertas a partir da aba do grupo. */
 const GROUPS = CFG.groups || [];
 const groupOf = id => GROUPS.find(g => g.members.includes(id));
-const ROUTES = [{ id: 'capa', name: 'Capa' }, { id: 'edicao', name: 'Edição do Dia', color: 'var(--brand)' }];
+const ROUTES = [{ id: 'capa', name: 'Capa' }, { id: 'edicao', name: 'Edição do Dia', color: 'var(--brand)' }, { id: 'fds', name: 'Fim de semana', color: 'var(--brand)' }];
 for (const t of CFG.topics) {
   const g = groupOf(t.id);
   if (!g) ROUTES.push(t);
@@ -1433,7 +1535,7 @@ const OLD = { direito: 'juridico', oeste: 'locais', corinthians: 'esportes', mot
 let route = 'capa';
 /* Seções (celular): grade com todas as editorias */
 $('#secGrid').innerHTML = ROUTES.filter(r => !['capa', 'edicao'].includes(r.id)).map(r => { const t = CFG.topics.find(x => x.id === r.id);
-  return `<a href="#${r.id}" style="--c:${r.color || 'var(--ink)'}"><b>${esc(r.name)}</b><small>${esc(t?.kicker || '')}</small></a>`; }).join('');
+  return `<a href="#${r.id}" style="--c:${r.color || 'var(--ink)'}"><b>${esc(r.name)}</b><small>${esc(r.id === 'fds' ? 'Só hoje: o que saiu no sábado e no domingo' : t?.kicker || '')}</small></a>`; }).join('');
 const openSec = () => { $('#secSheet').hidden = false; document.body.classList.add('noscroll'); $('#secClose').focus(); };
 const closeSec = () => { $('#secSheet').hidden = true; if ($('#reader').hidden) document.body.classList.remove('noscroll'); };
 $('#secBtn').addEventListener('click', openSec);
@@ -1464,6 +1566,9 @@ function go(force = false){
   document.title = route === 'capa' ? 'Kazetta' : `${(t?.name || HIDDEN[route] || ROUTES.find(r => r.id === route)?.name)} · Kazetta`;
   syncDlCount();
   if (route !== 'edicao') delete main.dataset.ed;
+  // Fim de semana: aparece só às segundas; nos outros dias some do menu e o resumo guardado é apagado
+  purgeWeekend(); syncWeekendNav();
+  if (route === 'fds') return renderWeekend(force);
   if (route === 'capa') return renderFront(force);
   if (route === 'edicao') return renderEdition(force);
   if (route === 'salvos') return renderSaved();
@@ -1507,6 +1612,7 @@ main.addEventListener('click', e => {
   if (al) { e.preventDefault(); document.getElementById(al.dataset.alm)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }
   const shb = e.target.closest('[data-share]');
   if (shb) { const it = itemIndex.get(shb.dataset.share); if (it) openShare(it); return; }
+  if (e.target.closest('#fdsRebuild')) { renderWeekend(true); return; }
   const op = e.target.closest('[data-open]');
   if (op && !e.ctrlKey && !e.metaKey) { const it = itemIndex.get(op.dataset.open); if (it) { e.preventDefault(); openReader(it); return; } }
   if (e.target.closest('#edRebuild')) { renderEdition(true); return; }

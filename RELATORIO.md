@@ -179,3 +179,27 @@ Playwright/Chromium, em Windows 1366 px e iPhone 393 px, com fontes simuladas:
   - O endereço do Planalto é montado pelo padrão das pastas. Normas fora desse padrão, ou ainda não publicadas no site, ficam sem texto oficial.
   - A leitura do texto oficial cobre a forma comum das leis de alteração ("passa a vigorar com a seguinte redação", "acrescido do seguinte art.", "Fica revogado"). Redações incomuns podem ficar incompletas; o link para a norma está sempre lá.
   - Vetos derrubados não têm texto próprio no Planalto. Para eles, só os artigos citados na notícia.
+
+---
+
+# 3.4.0 — Aba Fim de semana
+- **Quando aparece:** só às segundas-feiras, no horário do aparelho. Fica no menu depois da Edição do Dia, na grade de Seções do celular e numa faixa de destaque no topo da Capa.
+- **O que mostra:** as principais notícias publicadas entre sábado 00:00 e segunda 00:00, escolhidas com os mesmos critérios da Edição do Dia (atualidade, credibilidade, interesse, sem repetição). A página tem:
+  - manchete;
+  - 5 destaques;
+  - "No Brasil" (Política, Justiça, Economia, Sociedade);
+  - Barreiras e Oeste da Bahia;
+  - Esportes;
+  - "Para ler com calma" (Cultura, Tecnologia, Almanaque).
+- **Some na terça:** em qualquer outro dia a aba e a faixa ficam ocultas, o endereço `#fds` volta para a Capa, e o resumo guardado (`kz:fds`) e as fotos dele (cache `kazetta-fds`) são apagados. Se o app estiver aberto na virada para terça, isso acontece na próxima troca de tela ou quando o app volta ao primeiro plano.
+- **Estabilidade:** na segunda, o resumo é guardado no aparelho e só é remontado a cada 2 horas (ou em "Montar de novo"). Funciona sem internet depois da primeira montagem.
+- **Código:**
+  - `KZEdition.build` ganhou a opção `range` (intervalo fixo) e devolve `rest` (as notícias que sobraram, sem repetidas).
+  - Novas funções `renderWeekend`, `buildWeekend`, `paintWeekend` e `purgeWeekend` em `app.js`.
+  - Faixa `#fdsBar` no `index.html`.
+  - O service worker procura fotos também no cache `kazetta-fds`.
+- **Testes:** relógio simulado (segunda 10h e terça 9h, horário de Brasília), em computador e iPhone:
+  - Na segunda: aba e faixa visíveis, resumo montado só com notícias do fim de semana e guardado.
+  - Na terça: aba e faixa somem, os dados são apagados e `#fds` volta para a Capa.
+  - Sem erros.
+- **Limitação:** os sites mantêm poucas notícias no feed (normalmente as 10 a 40 mais recentes). Notícias de sábado cedo podem já ter saído do feed na segunda. O resumo fica mais completo se o Kazetta for aberto em algum momento do fim de semana, porque o app guarda o que já baixou.

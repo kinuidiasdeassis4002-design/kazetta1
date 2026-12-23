@@ -35,15 +35,49 @@ window.KZEdition = (() => {
     return (recency * 1.2 + interest + img + corro) * (0.55 + 0.45 * cred) * (0.6 + 0.4 * tw);
   }
 
+  /* Mudanças na lei: notícias de leis sancionadas, promulgadas, vetadas, MPs, decretos, normas publicadas
+     no Diário Oficial ou que entram em vigor. Projeto apenas aprovado em uma Casa não é lei e fica de fora. */
+  const LAW = /\b(sanciona|sancionad[ao]s?|sanção|promulga|promulgad[ao]|vet(a|ou|ad[ao])\b|derruba(m)? vetos?|nova lei|lei complementar|lei (n[ºo°.]|\d)|medida provisória|\bmp\b|decreto|emenda constitucional|diário oficial|\bdou\b|entra(m)? em vigor|passa(m)? a valer|vigência|regulamenta)/;
+  const NOT_LAW = /\b(aprova projeto|projeto de lei|\bpl\b|\bpec\b|proposta|debate|discute|audiência pública)\b/;
+  const lawKind = t => /veto|vet(a|ou|ad)/.test(t) ? 'Veto' : /promulg|emenda constitucional/.test(t) ? 'Promulgação' : /medida provisoria|\bmp\b/.test(t) ? 'Medida provisória'
+    : /decreto/.test(t) ? 'Decreto' : /entra(m)? em vigor|passa(m)? a valer|vigencia/.test(t) ? 'Em vigor' : /sanc/.test(t) ? 'Sanção' : /regulamenta/.test(t) ? 'Regulamentação' : 'Lei';
+  function lawsOf(pools, now, o){
+    const out = [];
+    for (const [section, items] of Object.entries(pools)) {
+      if (!['juridico', 'politica', 'economia', 'brasil'].includes(section)) continue;
+      for (const it of items || []) {
+        if (!it?.title || !/^https?:\/\//.test(it.link || '') || !(now - it.date < 72 * 3600e3) || it.date > now + 3600e3) continue;
+        const t = norm(it.title);
+        if (!LAW.test(t)) continue;
+        if (NOT_LAW.test(t) && !/sanc|promulg|vet|vigor|diario oficial|publicad/.test(t)) continue;
+        out.push({ ...it, section, tk: tokens(it.title), kind: lawKind(t) });
+      }
+    }
+    // a mesma lei noticiada por vários veículos vira um item; vale o veículo mais confiável
+    const uniq = [];
+    for (const it of out.sort((a, b) => b.date - a.date)) {
+      const dup = uniq.find(u => jaccard(u.tk, it.tk) >= 0.45);
+      if (!dup) { uniq.push(it); continue; }
+      dup.sources = (dup.sources || 1) + 1;
+      if ((o.credibility[it.source] ?? 0.7) > (o.credibility[dup.source] ?? 0.7)) Object.assign(dup, { title: it.title, link: it.link, source: it.source, image: it.image || dup.image });
+    }
+    const day = uniq.filter(i => now - i.date < 24 * 3600e3).slice(0, 6);
+    const earlier = day.length ? [] : uniq.slice(0, 2);
+    const strip = ({ tk, ...i }) => i;
+    return { day: day.map(strip), earlier: earlier.map(strip) };
+  }
+
   /* pools: { seção: [notícias] }  →  edição */
   function build(pools, opt = {}){
-    const now = opt.now || Date.now();
-    const win = (opt.windowHours || 24) * 3600e3;
+    // range: [início, fim) fixo, como o fim de semana; sem ele, as últimas windowHours horas
+    const now = opt.range ? opt.range[1] : (opt.now || Date.now());
+    const win = opt.range ? opt.range[1] - opt.range[0] : (opt.windowHours || 24) * 3600e3;
     const o = { credibility: opt.credibility || {}, topicWeight: opt.topicWeight || {} };
     // 1) junta tudo, só da janela da edição e com link válido
     let all = [];
     for (const [section, items] of Object.entries(pools)) for (const it of items || []) {
       if (!it?.title || !/^https?:\/\//.test(it.link || '') || !(now - it.date < win) || it.date > now + 3600e3) continue;
+      if (opt.range && (it.date < opt.range[0] || it.date >= opt.range[1])) continue;
       if (SOFT.test(norm(it.title))) continue;   // entretenimento leve e conteúdo pago não entram na primeira página
       all.push({ ...it, section, tk: tokens(it.title) });
     }
@@ -100,7 +134,10 @@ window.KZEdition = (() => {
       lead: lead && strip(lead), highlights: highlights.map(strip),
       panorama: panorama.map(p => ({ ...p, items: p.items.map(strip) })),
       regional: regional.map(strip), sports: sports.map(strip),
-      total: cands.length
+      laws: lawsOf(pools, now, o),
+      total: cands.length,
+      // o que sobrou, já sem repetidas, para seções extras (ex.: Cultura no resumo do fim de semana)
+      rest: cands.filter(free).slice(0, 40).map(strip)
     };
   }
 
